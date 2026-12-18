@@ -29,11 +29,14 @@ services:
   tunnel:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
-    command: tunnel --no-autoupdate run
+    # Locally-managed tunnel: deploy/cloudflared/ holds config.yml and the tunnel's
+    # credentials JSON (both git-ignored; see cloudflared/config.example.yml).
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"   # reads the owner-only credentials file
+    volumes:
+      - ./cloudflared:/etc/cloudflared:ro
     # Shares the web container's network, so the tunnel's route is http://localhost:7860
     network_mode: "service:web"
-    environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
     depends_on:
       web:
         condition: service_healthy

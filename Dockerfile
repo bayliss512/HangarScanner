@@ -1,6 +1,6 @@
 # Hangar Scan web service (Hugging Face Spaces "Docker" SDK, Render, Fly.io, any VM).
 FROM python:3.12-slim
-RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libgomp1 libx11-6 \
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libegl1 libgomp1 libx11-6 libusb-1.0-0 libidn2-0 libtbb12 \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd -m -u 1000 app
 WORKDIR /app

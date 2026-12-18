@@ -1,0 +1,10 @@
+# Copy to config.yml in this folder. Create the tunnel and its credentials with:
+#   cloudflared tunnel create hangarscanner
+#   cp ~/.cloudflared/<TUNNEL_ID>.json deploy/cloudflared/ && chmod 600 deploy/cloudflared/*.json
+# then add a proxied CNAME  hangarscanner -> <TUNNEL_ID>.cfargotunnel.com  in Cloudflare DNS.
+tunnel: <TUNNEL_ID>
+credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
+ingress:
+  - hostname: hangarscanner.ashleybayliss.com
+    service: http://localhost:7860
+  - service: http_status:404
