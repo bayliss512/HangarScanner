@@ -1,0 +1,95 @@
+# Hangar system layout: where each platform and sensor is installed, how the robots move,
+# and the fiducial (registration target) network. Coordinates are the hangar frame
+# (metres, z up, floor at z = 0, origin at the centre of the floor).
+#
+# The autonomy stack receives only the *nominal* values in this file. The simulator adds
+# installation and motion errors on top of them, so every pose the autonomy uses is an
+# estimate (Rule 08).
+
+run:
+  seed: 7
+  output_voxel_m: 0.006          # default; set per run from the detected object size
+  min_output_voxel_m: 0.003
+  max_output_voxel_m: 0.012
+  max_output_points: 25000000
+  search_setting: low            # TLS resolution setting for the search scans
+  detail_setting: high           # TLS resolution setting for the detail scans
+  min_gain_fraction: 0.006       # stop when the best next view adds < 0.6 % of the object surface targets
+  max_mission_s: 7200            # safety stop (2 h of simulated time)
+  occupancy_voxel_m: 0.2
+  nbv_voxel_m: 0.4
+  plateau_window_s: 300          # fleet stops when the last 5 min of scans...
+  plateau_fraction: 0.04         # ...reduced the quality deficit by < 4 % of its start
+  min_rate_cycle_s: 150          # also stop when best gain per second < min gain per 150 s
+  quality_err_factor: 1.5        # a point with predicted error e counts like a sample spacing of 1.5 e
+
+simulation:
+  # Truth-side realism that the autonomy never sees.
+  installation_seed: 2026            # fixed per building: install and survey errors
+  max_rays_per_scan: 12000000   # simulation budget; larger scans are thinned (see tls.py)
+  hangar_as_built_sigma_m: 0.015     # real building vs CAD map (smooth, ~12 m wavelength)
+  hangar_as_built_wavelength_m: 12.0
+
+fixed_scanners:
+  # Leica RTC360 on rail-clamp cantilever brackets on the 12 m and 6 m catwalks.
+  # z is the scanner origin (deck top + 1.55 m bracket height). The bracket reaches 0.6 m
+  # inboard of the guardrail so the deck does not block the downward view.
+  sensor: blk360
+  bracket_height_m: 1.55
+  install_error: {xyz_m: 0.02, yaw_deg: 0.5, tilt_deg: 0.02}   # unknown to the autonomy
+  units:
+    - {id: F1, x: -37.9, y: -33.9, deck: 12}
+    - {id: F2, x:  37.9, y: -33.9, deck: 12}
+    - {id: F3, x:  37.9, y:  33.9, deck: 12}
+    - {id: F4, x: -37.9, y:  33.9, deck: 12}
+    - {id: F5, x:   0.0, y: -33.9, deck: 12}
+    - {id: F6, x:   0.0, y:  33.9, deck: 12}
+    - {id: F7, x: -37.9, y:   0.0, deck: 6}
+    - {id: F8, x:  37.9, y:   0.0, deck: 6}
+
+crane:
+  # The hangar's own overhead crane carries one RTC360 in an under-hook cradle.
+  sensor: rtc360
+  id: C1
+  park: {x: -12.0, y: 6.0}
+  x_limits: [-37.0, 37.0]
+  y_limits: [-33.0, 33.0]
+  hook_top_z: 19.5               # lowest point of the hook block at full hoist (published)
+  cradle_drop_m: 0.9             # hook block bottom to scanner origin
+  min_scanner_z: 2.0
+  bridge_speed_mps: 0.5          # 30 m/min, VFD drive
+  trolley_speed_mps: 0.33        # 20 m/min
+  hoist_speed_mps: 0.083         # 5 m/min
+  accel_mps2: 0.2
+  settle_s: 15                   # anti-sway settle before a scan
+  position_sensors: {xy_sigma_m: 0.003, z_sigma_m: 0.005, yaw_sigma_deg: 3.0}
+  sway_sigma_m: 0.002
+  clearance_m: 1.0               # keep the cradle this far from sensed geometry
+
+spots:
+  # Boston Dynamics Spot with an RTC360 on a top-rail payload mount.
+  sensor: rtc360
+  platform: spot
+  scanner_height_m: 0.92         # scanner origin above the floor when Spot stands
+  footprint_radius_m: 0.65
+  clearance_m: 0.45
+  body_height_m: 1.25            # top of the scanner
+  speed_mps: 1.0                 # cruise speed used by the planner (max 1.6)
+  turn_rate_dps: 60
+  settle_s: 4
+  odometry: {drift_frac: 0.01, yaw_drift_deg_per_m: 0.1}
+  units:
+    - {id: S1, dock: {x: -34.0, y: -30.0, yaw_deg: 45}}
+    - {id: S2, dock: {x:  34.0, y:  30.0, yaw_deg: -135}}
+
+fiducials:
+  # Leica black-and-white tilt-and-turn targets, surveyed once at installation.
+  # Placed on the four walls at three heights and on the catwalk guardrail posts.
+  survey_sigma_m: 0.0005
+  wall_spacing_m: 8.0
+  wall_heights_m: [2.5, 9.0, 16.0]
+  catwalk_rail: true
+  ceiling_grid_m: 6.0            # plates hung 1 m under the roof, facing down
+  ceiling_drop_m: 1.0
+  max_detect_range_m: 45.0
+  max_incidence_deg: 60.0

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hangar Scan · autonomous scanning simulation</title>
+<link rel="stylesheet" href="static/style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span> Hangar Scan <small>autonomous scan simulation</small></div>
+  <nav><a href="#" id="nav-new">New run</a><a href="#" id="nav-runs">Runs</a><a href="static/about.html" target="_blank">System</a></nav>
+</header>
+
+<main>
+  <aside id="side">
+    <section id="upload-card" class="card">
+      <h2>Scan an object</h2>
+      <p class="muted">Upload an STL in the hangar frame (metres, z up). The simulator places it in the
+        hangar; the robots know only the hangar map and must find it.</p>
+      <form id="upload-form">
+        <label class="file"><input type="file" id="stl" accept=".stl" required><span id="stl-name">Choose STL file</span></label>
+        <fieldset class="modes">
+          <label><input type="radio" name="mode" value="live" checked> <b>Live</b> &mdash; watch the run as it is computed, with fast-forward</label>
+          <label><input type="radio" name="mode" value="background"> <b>Background</b> &mdash; get a report and the PLY when it is complete</label>
+        </fieldset>
+        <button type="submit" id="start">Start run</button>
+      </form>
+      <p class="muted small" id="upload-msg"></p>
+    </section>
+
+    <section id="status-card" class="card hidden">
+      <h2 id="status-title">Run</h2>
+      <div class="state"><span id="state-pill" class="pill">queued</span> <span id="run-id" class="mono small"></span></div>
+      <div class="kpis">
+        <div><span>Sim time</span><b id="k-time">0:00</b></div>
+        <div><span>Scans</span><b id="k-scans">0</b></div>
+        <div><span>Points</span><b id="k-points">0</b></div>
+        <div><span>Collisions</span><b id="k-coll">0</b></div>
+      </div>
+      <div id="downloads" class="hidden">
+        <a id="dl-ply" class="btn">Download PLY</a>
+        <a id="dl-report" class="btn ghost" target="_blank">Report</a>
+        <a id="dl-log" class="btn ghost">Run log</a>
+      </div>
+      <div id="final" class="hidden"></div>
+      <h3>Progress</h3>
+      <pre id="log" class="log"></pre>
+    </section>
+
+    <section id="runs-card" class="card hidden">
+      <h2>Runs</h2>
+      <ul id="runs-list"></ul>
+    </section>
+  </aside>
+
+  <section id="stage">
+    <div id="canvas"></div>
+    <div id="hud">
+      <div id="hud-time">t = 0:00</div>
+      <div id="hud-active"></div>
+    </div>
+    <div id="controls">
+      <button id="play" title="Play / pause">▶</button>
+      <select id="speed" title="Playback speed">
+        <option value="1">1×</option><option value="10">10×</option><option value="30" selected>30×</option>
+        <option value="100">100×</option><option value="300">300×</option><option value="1000">1000×</option>
+      </select>
+      <input type="range" id="scrub" min="0" max="1000" value="0">
+      <button id="live" title="Jump to the live edge">Live ⏭</button>
+      <span class="sep"></span>
+      <label><input type="checkbox" id="L-hangar" checked> Hangar</label>
+      <label><input type="checkbox" id="L-roof"> Roof</label>
+      <label><input type="checkbox" id="L-object" checked> Object</label>
+      <label><input type="checkbox" id="L-points" checked> Points</label>
+      <label><input type="checkbox" id="L-paths" checked> Paths</label>
+      <label><input type="checkbox" id="L-fov" checked> FOV</label>
+      <label><input type="checkbox" id="L-fid" checked> Fiducials</label>
+      <select id="colour"><option value="sensor">Colour: sensor</option><option value="height">Colour: height</option></select>
+    </div>
+    <div id="legend"></div>
+    <div id="collision-banner" class="hidden"></div>
+  </section>
+</main>
+<script type="module" src="static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+# Sensor configuration file (Rule 02). One entry per sensor product, with the datasheet
+# values the simulator uses. "realism_factor" scales the datasheet noise up, because the
+# brief asks for realistic tolerances rather than best-case datasheet values.
+#
+# Every value is from the linked datasheet or manual unless marked as an estimate; sources
+# and reasoning for each number are in research/hardware.md.
+#
+# Perception sensors in the system (11 of 20 allowed): 8 x blk360 (fixed), 1 x rtc360
+# (crane), 2 x rtc360 (Spot). Platform sensors below measure the robots, not the object.
+
+sensors:
+  rtc360:
+    make: Leica Geosystems
+    model: RTC360 3D laser scanner
+    category: terrestrial_laser_scanner
+    datasheet: https://leica-geosystems.com/products/laser-scanners/scanners/leica-rtc360
+    fov_deg: {horizontal: 360, vertical: 300}
+    elevation_limits_deg: [-60, 90]
+    range_m: {min: 0.5, max: 130}
+    measurement_rate_pts_per_s: 2000000
+    resolution_settings:            # full-dome scan only (no HDR imaging), datasheet
+      low:    {spacing_mm_at_10m: 12, scan_time_s: 25}
+      medium: {spacing_mm_at_10m: 6,  scan_time_s: 50}
+      high:   {spacing_mm_at_10m: 3,  scan_time_s: 100, max_range_m: 65}
+    noise:
+      range_noise_mm: {at_10m: 0.4, at_20m: 0.5}
+      ranging_accuracy: {constant_mm: 1.0, ppm: 10}
+      angular_accuracy_arcsec: 18
+      max_incidence_deg: 82
+      realism_factor: 2.0
+    targets:
+      detect_sigma_mm: 1.0
+    battery: {type: Leica GEB361, life_h: 4.0, charge_h: 2.5, swap: hot}
+    weight_kg: 5.35
+
+  spot:
+    make: Boston Dynamics
+    model: Spot (Enterprise) - built-in body stereo cameras (one product)
+    category: robot_perception
+    datasheet: https://bostondynamics.com/products/spot/
+    fov_deg: {horizontal: 360, vertical: 60}
+    range_m: {min: 0.1, max: 4.0}
+    note: Used only for local obstacle checks while walking; points are not part of the output cloud.
+    battery: {life_h: 1.5, charge_h: 1.0}
+
+  blk360:
+    make: Leica Geosystems
+    model: BLK360 (2nd generation, 2022+)
+    category: terrestrial_laser_scanner
+    datasheet: https://leica-geosystems.com/products/laser-scanners/scanners/leica-blk360
+    fov_deg: {horizontal: 360, vertical: 270}
+    elevation_limits_deg: [-45, 90]
+    range_m: {min: 0.5, max: 45}
+    measurement_rate_pts_per_s: 680000
+    resolution_settings:            # full-dome scan only, without imaging (user manual)
+      low:    {spacing_mm_at_10m: 25, scan_time_s: 13}
+      medium: {spacing_mm_at_10m: 12, scan_time_s: 30}
+      high:   {spacing_mm_at_10m: 6,  scan_time_s: 75}
+    noise:
+      # Datasheet gives only 3D accuracy: 4 mm @ 10 m, 8 mm @ 20 m (1 sigma). Range
+      # noise and angular accuracy are not published; these estimates reproduce the
+      # published 3D accuracy (see research/hardware.md section 1.2).
+      range_noise_mm: {at_10m: 1.5, at_20m: 2.0}
+      ranging_accuracy: {constant_mm: 2.0, ppm: 20}
+      angular_accuracy_arcsec: 70
+      max_incidence_deg: 80
+      realism_factor: 1.5
+    targets:
+      detect_sigma_mm: 2.5
+    battery: {type: BLK360 G2 internal Li-ion, life_h: 4.0, charge_h: 2.0, swap: hot}
+    weight_kg: 0.85
+
+platform_sensors:
+  crane_position:
+    make: SICK
+    model: DL100-23AA2102 laser distance sensor (x2, bridge and trolley)
+    datasheet: https://www.sick.com/media/pdf/0/50/250/dataSheet_DL100-23AA2102_1052698_en.pdf
+    range_m: {min: 0.15, max: 300}
+    accuracy_mm: 3
+    repeatability_mm: 2
+    used_as: crane x/y pose prior (config/system.yaml crane.position_sensors)
+  crane_hoist:
+    make: Kübler
+    model: Sendix 5868 multiturn absolute encoder
+    datasheet: https://www.kuebler.com/en/products/measurement/encoders/product-finder/absolute/multiturn
+    accuracy_mm: 5            # estimate at the hook, including rope stretch
+    used_as: crane z pose prior
+  spot_odometry:
+    make: Boston Dynamics
+    model: Spot leg odometry + IMU
+    datasheet: https://dev.bostondynamics.com/docs/concepts/geometry_and_frames
+    drift: {translation_percent: 1.0, heading_deg_per_m: 0.1}   # estimate
+    used_as: Spot pose prior between scans

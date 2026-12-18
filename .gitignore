@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+runs/
+runs_web/
+*.pyc
+data/b787_10.stl
+.pytest_cache/

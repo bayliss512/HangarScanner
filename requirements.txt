@@ -1,0 +1,9 @@
+numpy==2.5.5
+scipy==1.18.1
+open3d==0.20.0
+trimesh==5.2.5
+PyYAML==6.0.5
+fastapi==0.168.3
+uvicorn==0.58.0
+python-multipart==0.0.36
+reportlab==5.1.3
