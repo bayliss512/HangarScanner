@@ -7,6 +7,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY --chown=app . .
+RUN mkdir -p /app/runs_web && chown app /app/runs_web
 USER app
 ENV HANGARSCAN_RUNS=/app/runs_web PYTHONUNBUFFERED=1
 # one-time fixed-scanner commissioning is stored in config/commissioning.json;

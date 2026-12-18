@@ -1,0 +1,42 @@
+# Hangar Scan in production: the web service and a Cloudflare Tunnel.
+# Run from this folder:   docker compose up -d --build
+# Settings come from deploy/.env (see .env.example).
+
+name: hangarscanner
+
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: hangarscanner-web:latest
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Bound to this machine only: the public comes in through the tunnel, never this port.
+    # 8083 by default: grocery uses 8080, NummyBites 8081, Foray 8082.
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8083}:7860"
+    volumes:
+      - runs:/app/runs_web          # uploaded objects, PLYs and reports survive restarts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/healthz', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    # Shares the web container's network, so the tunnel's route is http://localhost:7860
+    network_mode: "service:web"
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  runs:
