@@ -231,7 +231,10 @@ class Mission:
                            "t_end": t_end, "setting": scan.setting, "key": key,
                            "pose": [float(v) for v in (*T[:3, 3], yaw_of(T))],
                            "n_points": int(len(scan.points)), "n_object": int(len(obj)),
-                           "targets": reg.n_targets, "target_rms_mm": reg.target_rms_mm,
+                           "targets": reg.n_targets,
+                           # no targets in view (map ICP): no target RMS, null in JSON
+                           "target_rms_mm": (float(reg.target_rms_mm)
+                                             if math.isfinite(reg.target_rms_mm) else None),
                            "reg": reg.method, "search": search, "refine": refine})
         self.on_scan(self, self.scans[-1], obj)
         return obj

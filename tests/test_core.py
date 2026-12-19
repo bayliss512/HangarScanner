@@ -304,3 +304,11 @@ def test_short_mast_robot_scans_low_and_fits_under_more(cfg):
             assert abs(sim.agents[aid].T_true[2, 3] - gu["scanner_height_m"]) < 1e-6
             assert gu["body_height_m"] > gu["scanner_height_m"]
             assert sim._body_pts(0, 0, 0, aid)[:, 2].max() == gu["body_height_m"]
+
+
+def test_run_json_has_no_nan():
+    import json
+    from hangarscan.run import dumps
+    s = dumps({"a": float("nan"), "b": [1.0, float("inf")], "c": {"d": 2.5}})
+    assert json.loads(s, parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c))) == \
+        {"a": None, "b": [1.0, None], "c": {"d": 2.5}}

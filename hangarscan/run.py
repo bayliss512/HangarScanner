@@ -13,6 +13,7 @@ import json
 import os
 import time
 from pathlib import Path
+import math
 
 import numpy as np
 import trimesh
@@ -22,6 +23,21 @@ from hangarscan.sim.world import TruthWorld
 from hangarscan.sim.simulator import Simulator
 from hangarscan.autonomy.mission import Mission
 from hangarscan.autonomy.fusion import write_ply
+
+
+def _finite(o):
+    """NaN and inf are not JSON: browsers refuse the whole file. Write them as null."""
+    if isinstance(o, dict):
+        return {k: _finite(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_finite(v) for v in o]
+    if isinstance(o, (float, np.floating)):
+        return float(o) if math.isfinite(o) else None
+    return o
+
+
+def dumps(o, **kw) -> str:
+    return json.dumps(_finite(o), default=float, allow_nan=False, **kw)
 
 
 def place_object(src: Path, dst: Path, yaw_deg: float, dx: float, dy: float) -> Path:
@@ -76,7 +92,7 @@ class LiveWriter:
             "live_points": self.n_written,
         }
         tmp = self.out / "partial.json.tmp"
-        tmp.write_text(json.dumps(part, default=float))
+        tmp.write_text(dumps(part))
         tmp.replace(self.out / "partial.json")
 
 
@@ -152,8 +168,8 @@ def run(object_path: Path, out: Path, seed: int | None = None, score: bool = Fal
         "fiducials": sim.fiducial_map()[0].round(3).tolist(),
         "roi": [list(map(float, mission.roi[0])), list(map(float, mission.roi[1]))] if mission.roi else None,
     }
-    (out / "replay.json").write_text(json.dumps(replay, default=float))
-    (out / "summary.json").write_text(json.dumps(summary, indent=2, default=float))
+    (out / "replay.json").write_text(dumps(replay))
+    (out / "summary.json").write_text(dumps(summary, indent=2))
     return summary
 
 

@@ -11,6 +11,7 @@ import sys
 import time
 import traceback
 from pathlib import Path
+from hangarscan.run import dumps
 
 
 def main(run_dir: str):
@@ -21,7 +22,7 @@ def main(run_dir: str):
         s = json.loads(status.read_text()) if status.exists() else {}
         s.update(kw)
         tmp = d / "status.json.tmp"
-        tmp.write_text(json.dumps(s, default=float))
+        tmp.write_text(dumps(s))
         tmp.replace(status)
 
     log = open(d / "progress.log", "a", encoding="utf-8", buffering=1)
