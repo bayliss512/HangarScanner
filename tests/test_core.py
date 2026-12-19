@@ -1,0 +1,195 @@
+"""Fast unit tests of the core algorithms: geometry, registration, fusion, scoring, planning,
+and the challenge constraints that the configuration must respect."""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+import trimesh
+
+from hangarscan.config import Config, fiducial_layout, hangar_stl_path
+from hangarscan.geometry import apply_T, inv_T, pose_T, pose_error, perturb_T, umeyama
+from hangarscan.autonomy.fusion import Accumulator, point_error, read_ply_xyz, write_ply
+from hangarscan.autonomy.registration import match_targets, register_scan
+from hangarscan.autonomy.detect import find_object
+from hangarscan.autonomy.occupancy import Occupancy, FREE, OCC_OBJ
+from hangarscan.autonomy.paths import SpotGrid
+from hangarscan.eval.score import score_cloud
+
+RNG = np.random.default_rng(42)
+
+
+@pytest.fixture(scope="module")
+def cfg():
+    return Config.load()
+
+
+# ------------------------------------------------------------------ geometry
+def test_inverse_and_compose():
+    T = pose_T(3.0, -2.0, 1.5, yaw=0.7, roll=0.05, pitch=-0.02)
+    assert np.allclose(T @ inv_T(T), np.eye(4), atol=1e-12)
+    p = RNG.normal(size=(50, 3))
+    assert np.allclose(apply_T(inv_T(T), apply_T(T, p)), p, atol=1e-12)
+
+
+def test_umeyama_recovers_pose_with_noise():
+    T = pose_T(12.0, -7.0, 4.0, yaw=1.1, roll=0.01, pitch=0.02)
+    src = RNG.uniform(-30, 30, size=(40, 3))
+    dst = apply_T(T, src) + RNG.normal(0, 0.001, size=src.shape)
+    dt, ang = pose_error(umeyama(src, dst), T)
+    assert dt < 0.002 and np.degrees(ang) < 0.01
+
+
+def test_umeyama_never_returns_reflection():
+    src = RNG.normal(size=(10, 3))
+    dst = src * np.array([1, 1, -1])            # a mirror image has no rigid solution
+    R = umeyama(src, dst)[:3, :3]
+    assert np.linalg.det(R) == pytest.approx(1.0)
+
+
+# ------------------------------------------------------------------ registration
+def test_target_matching_is_one_to_one():
+    fid = np.array([[0, 0, 0], [5, 0, 0], [0, 5, 0], [0, 0, 5.0]])
+    obs = np.vstack([fid, fid[:1] + 0.01])      # two observations near the same target
+    i, j = match_targets(obs, np.eye(4), fid, gate=0.05)
+    assert len(j) == len(set(j.tolist())) == 4
+
+
+@pytest.fixture(scope="module")
+def hmap():
+    from hangarscan.autonomy.hangar_map import HangarMap
+    return HangarMap(hangar_stl_path(), sample_spacing=0.3)
+
+
+def _synthetic_scan(hmap, cfg, T_true, rng, max_range=40.0):
+    """Points of the hangar and the surveyed targets as a scanner at T_true would see them."""
+    pts = np.asarray(hmap.cloud.points)
+    near = np.linalg.norm(pts - T_true[:3, 3], axis=1) < max_range
+    seen = pts[near][::3]
+    dome = apply_T(inv_T(T_true), seen) + rng.normal(0, 0.002, seen.shape)
+    fid, _ = fiducial_layout(cfg)
+    fn = fid[np.linalg.norm(fid - T_true[:3, 3], axis=1) < max_range]
+    targets = apply_T(inv_T(T_true), fn) + rng.normal(0, 0.001, fn.shape)
+    return dome, targets, fid
+
+
+def test_registration_recovers_pose_from_a_bad_prior(hmap, cfg):
+    rng = np.random.default_rng(7)
+    T_true = pose_T(-8.0, 6.0, 0.45, yaw=0.6)
+    dome, targets, fid = _synthetic_scan(hmap, cfg, T_true, rng)
+    prior = perturb_T(T_true, rng, [0.3, 0.3, 0.05], np.radians([0.5, 0.5, 2.0]))
+    res = register_scan(dome, targets, prior, hmap, fid, "loose")
+    dt, ang = pose_error(res.T, T_true)
+    assert res.method == "targets" and res.n_targets >= 4
+    assert dt < 0.005, f"translation error {dt * 1000:.1f} mm"
+    assert np.degrees(ang) < 0.05
+
+
+# ------------------------------------------------------------------ fusion and output
+def test_accumulator_keeps_lowest_error_point_per_voxel():
+    acc = Accumulator(voxel=0.01, max_points=10)
+    p = np.array([[0.001, 0.001, 0.001]])
+    acc.add(p, np.array([0.005]), 0)
+    acc.add(p + 0.002, np.array([0.001]), 1)    # same voxel, better
+    acc.add(p + 0.5, np.array([0.003]), 2)      # another voxel
+    pts, err, src = acc.result()
+    assert len(pts) == 2
+    assert sorted(src.tolist()) == [1, 2]
+
+
+def test_accumulator_caps_points_keeping_the_best():
+    acc = Accumulator(voxel=0.01, max_points=5)
+    pts = np.arange(20)[:, None] * np.array([[0.1, 0, 0]])
+    acc.add(pts, np.arange(20, dtype=float), 0)
+    _, err, _ = acc.result()
+    assert sorted(err.tolist()) == [0, 1, 2, 3, 4]
+
+
+def test_ply_round_trip(tmp_path):
+    pts = RNG.normal(size=(1000, 3)).astype(np.float32)
+    src = RNG.integers(0, 11, 1000).astype(np.uint8)
+    p = tmp_path / "x.ply"
+    write_ply(p, pts, src)
+    head = p.read_bytes()[:300].decode("ascii", "replace")
+    assert head.startswith("ply\nformat binary_little_endian 1.0\n")
+    assert "element vertex 1000" in head
+    assert np.allclose(read_ply_xyz(p), pts)
+    # the file is readable by a standard library too
+    assert len(trimesh.load(p).vertices) == 1000
+
+
+def test_point_error_model_grows_with_range_and_grazing(cfg):
+    spec = cfg.sensor("rtc360")
+    r = np.array([5.0, 10.0, 30.0])
+    e_r = point_error(r, np.ones(3), spec, 0.0)
+    assert np.all(np.diff(e_r) > 0)
+    e_c = point_error(np.full(3, 10.0), np.array([1.0, 0.5, 0.2]), spec, 0.0)
+    assert e_c[0] < e_c[2]
+
+
+# ------------------------------------------------------------------ scoring
+def test_score_perfect_and_offset_clouds(tmp_path):
+    box = trimesh.creation.box(extents=[0.5, 0.3, 0.2])     # 0.62 m2: 400k points ~1.2 mm apart
+    p = tmp_path / "box.stl"
+    box.export(p)
+    cloud, _ = trimesh.sample.sample_surface(box, 400_000, seed=1)
+    s = score_cloud(cloud, p, n_samples=50_000)
+    assert s["coverage_3mm"] > 0.99 and s["rms_mm"] < 0.5
+    far = score_cloud(cloud + [0, 0, 0.02], p, n_samples=50_000)
+    assert far["coverage_3mm"] < 0.6 and far["rms_mm"] > 5
+
+
+# ------------------------------------------------------------------ detection and planning
+def test_find_object_box_around_cluster():
+    blob = RNG.uniform([4, -2, 0.1], [7, 1, 3.0], size=(5000, 3))
+    lo, hi, n = find_object(blob)
+    assert n == 1
+    cell = 0.25                                                   # box is cell-quantised
+    assert np.all(lo <= np.array([4, -2, 0.1]) + cell) and np.all(hi >= np.array([7, 1, 3.0]) - cell)
+    assert np.all(lo > np.array([4, -2, 0.1]) - 2 * cell) and np.all(hi < np.array([7, 1, 3.0]) + 2 * cell)
+
+
+def test_spot_path_goes_around_obstacles_and_never_through_unknown():
+    occ = Occupancy(voxel=0.5)                                    # layer 0 is the floor slab
+    occ.grid[:, :, 1:5] = FREE
+    wall = occ.ijk(np.array([[0.0, -20.0, 1.0]]))[0]
+    top = occ.ijk(np.array([[0.0, 20.0, 1.0]]))[0]
+    occ.grid[wall[0], wall[1]:top[1] + 1, 1:5] = OCC_OBJ       # a wall across most of the floor
+    g = SpotGrid(occ, 0.6, 1.6, radius=0.6)
+    a, b = g.cell([-10.0, 0.0]), g.cell([10.0, 0.0])
+    dist, par = g.dijkstra(a)
+    assert np.isfinite(dist[b])
+    assert dist[b] > 20.0 + 10.0                                  # had to detour round the wall
+    path = g.path(par, b)
+    s = np.linspace(0, 1, 400)
+    for p0, p1 in zip(path[:-1], path[1:]):
+        for q in p0 + (p1 - p0) * s[:, None]:
+            assert g.trav[g.cell(q)], "path crosses a blocked cell"
+    # unknown space is never traversable
+    occ.grid[:, :, 1:5] = 0
+    assert not SpotGrid(occ, 0.6, 1.6, radius=0.6).trav.any()
+
+
+# ------------------------------------------------------------------ challenge constraints
+def test_perception_sensor_limit(cfg):
+    s = cfg.system
+    n = len(s["fixed_scanners"]["units"]) + 1 + len(s["spots"]["units"])
+    assert n <= 20
+
+
+def test_every_platform_uses_a_specified_real_sensor(cfg):
+    s = cfg.system
+    for k in ("fixed_scanners", "crane", "spots"):
+        spec = cfg.sensor(s[k]["sensor"])
+        assert spec.get("make") or spec.get("manufacturer") or spec.get("name"), k
+
+
+def test_bom_lists_every_scanner(cfg):
+    import yaml
+    from hangarscan.config import CONFIG_DIR
+    bom = yaml.safe_load((CONFIG_DIR / "bom.yaml").read_text(encoding="utf-8"))
+    items = [it for g in bom["groups"] for it in g["items"]]
+    qty = {m: sum(it["qty"] for it in items if m in it.get("model", "")) for m in ("BLK360", "RTC360")}
+    s = cfg.system
+    assert qty["BLK360"] >= len(s["fixed_scanners"]["units"])
+    assert qty["RTC360"] >= 1 + len(s["spots"]["units"])
+    assert all(it["unit_usd"] > 0 for it in items)

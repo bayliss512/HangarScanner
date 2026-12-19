@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
 <title>Hangar Scan · autonomous scanning simulation</title>
 <link rel="stylesheet" href="static/style.css">
 <script type="importmap">
@@ -74,7 +75,9 @@
       </select>
       <input type="range" id="scrub" min="0" max="1000" value="0">
       <button id="live" title="Jump to the live edge">Live ⏭</button>
+      <button id="layers-btn" class="ghost mobile-only" type="button" aria-expanded="false" aria-controls="layers">Layers</button>
       <span class="sep"></span>
+      <div id="layers">
       <label><input type="checkbox" id="L-hangar" checked> Hangar</label>
       <label><input type="checkbox" id="L-roof"> Roof</label>
       <label><input type="checkbox" id="L-object" checked> Object</label>
@@ -83,7 +86,9 @@
       <label><input type="checkbox" id="L-fov" checked> FOV</label>
       <label><input type="checkbox" id="L-fid" checked> Fiducials</label>
       <select id="colour"><option value="sensor">Colour: sensor</option><option value="height">Colour: height</option></select>
+      </div>
     </div>
+    <button id="legend-btn" class="ghost mobile-only" type="button" aria-expanded="false" aria-controls="legend">Legend</button>
     <div id="legend"></div>
     <div id="collision-banner" class="hidden"></div>
   </section>

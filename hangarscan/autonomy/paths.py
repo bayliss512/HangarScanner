@@ -18,7 +18,7 @@ import math
 import numpy as np
 from scipy import ndimage
 
-from hangarscan.autonomy.occupancy import Occupancy, FREE, UNKNOWN, OCC_OBJ, OCC_MAP
+from hangarscan.autonomy.occupancy import Occupancy, FREE, OCC_OBJ, OCC_MAP
 
 
 def _disk(r_cells: int) -> np.ndarray:

@@ -8,3 +8,5 @@ data/b787_10.stl
 deploy/.env
 deploy/cloudflared/*.json
 deploy/cloudflared/config.yml
+.claude/
+.ruff_cache/

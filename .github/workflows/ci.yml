@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  # open3d's runtime libraries on a bare Ubuntu runner (same set as the Dockerfile)
+  APT_LIBS: libgl1 libegl1 libgomp1 libx11-6 libusb-1.0-0 libidn2-0 libtbb12
+
+jobs:
+  lint:
+    name: Lint (Python + JS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff
+      - run: ruff check --output-format github .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: JS syntax
+        run: for f in server/static/*.js; do node --check "$f"; done
+
+  unit:
+    name: Unit tests (py${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends $APT_LIBS
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -m "not slow" -q --durations=10
+
+  mission:
+    name: End-to-end mission (scored)
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends $APT_LIBS
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -m slow -v --durations=0
+
+  docker:
+    name: Docker image + web smoke test
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: hangarscanner-web:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Start container (same hardening as deploy/docker-compose.yml)
+        run: |
+          docker run -d --name web -p 127.0.0.1:7860:7860 \
+            --cap-drop ALL --security-opt no-new-privileges hangarscanner-web:ci
+          for i in $(seq 1 60); do
+            curl -fs http://127.0.0.1:7860/healthz && break
+            sleep 2
+          done
+      - name: Upload, run, download PLY
+        run: python3 tools/smoke_web.py http://127.0.0.1:7860
+      - name: Container logs
+        if: always()
+        run: docker logs web | tail -200

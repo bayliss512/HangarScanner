@@ -21,7 +21,7 @@ from dataclasses import dataclass
 import numpy as np
 import open3d as o3d
 
-from hangarscan.geometry import apply_T, umeyama, pose_error
+from hangarscan.geometry import apply_T, umeyama
 from hangarscan.autonomy.hangar_map import HangarMap
 from hangarscan.autonomy.icp import icp_point_to_plane
 

@@ -20,7 +20,7 @@ import numpy as np
 import open3d as o3d
 from scipy import ndimage
 
-from hangarscan.autonomy.occupancy import Occupancy, FREE, UNKNOWN, OCC_OBJ
+from hangarscan.autonomy.occupancy import Occupancy, FREE, UNKNOWN
 
 
 def cube_mesh(centers: np.ndarray, size: float):

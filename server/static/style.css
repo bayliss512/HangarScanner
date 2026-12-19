@@ -39,3 +39,44 @@ button:disabled { opacity: .5; cursor: default; }
 #legend { position: absolute; top: 10px; right: 12px; background: rgba(255,255,255,.88); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12px; }
 #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 #collision-banner { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); background: var(--red); color: #fff; padding: 6px 14px; border-radius: 8px; font-weight: 600; }
+#layers { display: contents; }
+#layers label { white-space: nowrap; }
+.mobile-only { display: none !important; }
+#controls button.ghost, #legend-btn { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+
+/* ---------------------------------------------------------------- phones and narrow tablets */
+@media (max-width: 820px) {
+  html, body { height: auto; }
+  header { height: calc(48px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0; position: sticky; top: 0; z-index: 20; }
+  .brand small { display: none; }
+  nav a { margin-left: 14px; padding: 8px 0; }
+  main { flex-direction: column; height: auto; }
+  #stage { order: -1; flex: none; height: 58vh; height: 58svh; min-height: 300px; border-bottom: 1px solid var(--line); }
+  #side { width: auto; min-width: 0; overflow: visible; border-right: 0; padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+          display: flex; flex-direction: column; }
+  #status-card, #runs-card { order: -1; }           /* the open run (or run list) before the upload form */
+  .mobile-only { display: inline-block !important; }
+
+  #hud { top: 8px; left: 8px; padding: 6px 9px; font-size: 11px; max-width: calc(100% - 110px); }
+  #hud-time { font-size: 13px; }
+  #legend-btn { position: absolute; top: 8px; right: 8px; padding: 6px 12px; font-size: 13px; z-index: 3; }
+  #legend { display: none; top: 46px; right: 8px; max-width: calc(100% - 16px); max-height: calc(100% - 140px); overflow: auto; z-index: 3; }
+  #legend.open { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; row-gap: 2px; }
+  #legend div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  #controls { left: 8px; right: 8px; bottom: 8px; padding: 6px 8px; gap: 8px; }
+  #controls button { min-height: 34px; min-width: 40px; }
+  #controls select { font-size: 16px; min-height: 34px; }       /* 16px stops iOS zooming in on focus */
+  #controls input[type=range] { order: 10; flex-basis: 100%; min-width: 0; height: 28px; margin: 0; }
+  #controls .sep { display: none; }
+  #layers { display: none; }
+  #controls.open #layers { display: flex; flex-wrap: wrap; gap: 6px 14px; order: 11; flex-basis: 100%; padding-top: 6px; border-top: 1px solid var(--line); }
+  #layers label { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; font-size: 13px; }
+  #collision-banner { top: 50px; max-width: calc(100% - 24px); font-size: 13px; text-align: center; }
+
+  .card { padding: 12px; border-radius: 10px; scroll-margin-top: 60px; }
+  button, .btn { padding: 10px 14px; }
+  #downloads .btn { flex: 1 1 auto; text-align: center; white-space: nowrap; padding: 10px 12px; }
+  .kpis b { font-size: 17px; }
+  .log { max-height: 220px; }
+}

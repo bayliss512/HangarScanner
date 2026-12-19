@@ -27,9 +27,14 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-40, -60
 
 function resize() {
   const w = host.clientWidth, h = host.clientHeight;
-  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h); camera.aspect = w / h;
+  // portrait screens: widen the vertical FOV so the hangar's width still fits (capped to limit distortion)
+  const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(22.5)) * 1.6);
+  camera.fov = camera.aspect >= 1.6 ? 45 : Math.min(70, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hfov / 2) / camera.aspect)));
+  camera.updateProjectionMatrix();
 }
 addEventListener("resize", resize); resize();
+if (window.ResizeObserver) new ResizeObserver(resize).observe(host);   // stacked mobile layout resizes the stage, not the window
 
 const clipFront = new THREE.Plane(new THREE.Vector3(0, 1, 0), 35.8);     // remove y < -35.8 (front wall)
 const clipRoof = new THREE.Plane(new THREE.Vector3(0, 0, -1), 23.9);     // remove z > 23.9 (roof)
@@ -347,7 +352,18 @@ function openRun(id, mode) {
   $("run-id").textContent = id; $("status-title").textContent = mode === "live" ? "Live run" : "Background run";
   location.hash = `run=${id}&mode=${mode}`;
   clearInterval(pollTimer); pollTimer = setInterval(poll, 1500); poll();
+  showStage();
 }
+
+// ------------------------------------------------------------------ small screens
+const isNarrow = () => matchMedia("(max-width: 820px)").matches;
+function toggler(btn, target, cls = "open") {
+  $(btn).onclick = () => { const on = $(target).classList.toggle(cls); $(btn).setAttribute("aria-expanded", on); };
+}
+toggler("legend-btn", "legend");
+toggler("layers-btn", "controls");
+const showStage = () => { if (isNarrow()) window.scrollTo({ top: 0, behavior: "smooth" }); };
+const showCard = (id) => { if (isNarrow()) $(id).scrollIntoView({ behavior: "smooth", block: "start" }); };
 
 $("stl").onchange = () => { $("stl-name").textContent = $("stl").files[0]?.name || "Choose STL file"; };
 $("upload-form").onsubmit = async (e) => {
@@ -362,12 +378,13 @@ $("upload-form").onsubmit = async (e) => {
   const j = await r.json(); $("upload-msg").textContent = "";
   openRun(j.id, mode);
 };
-$("nav-new").onclick = (e) => { e.preventDefault(); $("status-card").classList.add("hidden"); $("runs-card").classList.add("hidden"); };
+$("nav-new").onclick = (e) => { e.preventDefault(); $("status-card").classList.add("hidden"); $("runs-card").classList.add("hidden"); showCard("upload-card"); };
 $("nav-runs").onclick = async (e) => {
   e.preventDefault();
   const list = await (await fetch("/api/runs")).json();
   $("runs-list").innerHTML = list.map((r) => `<li><a href="#run=${r.id}&mode=live">${r.filename || r.id}</a> <span class="pill ${r.state}">${r.state}</span><br><span class="mono small muted">${r.id}</span></li>`).join("") || "<li class='muted'>No runs yet.</li>";
   $("runs-card").classList.remove("hidden");
+  showCard("runs-card");
 };
 function fromHash() {
   const h = new URLSearchParams(location.hash.slice(1));

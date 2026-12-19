@@ -9,7 +9,6 @@ The write-up is plain Markdown: '#'/'##' headings, paragraphs, '-' bullets and '
 from __future__ import annotations
 
 import argparse
-import json
 import re
 from pathlib import Path
 
@@ -19,7 +18,7 @@ from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import (KeepTogether, LongTable, PageBreak, Paragraph, SimpleDocTemplate,
+from reportlab.platypus import (LongTable, PageBreak, Paragraph, SimpleDocTemplate,
                                 Spacer, Table, TableStyle)
 
 ROOT = Path(__file__).resolve().parent.parent

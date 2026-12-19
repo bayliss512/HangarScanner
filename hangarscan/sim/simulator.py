@@ -14,7 +14,7 @@ import numpy as np
 
 from hangarscan.config import Config, fiducial_layout, fixed_scanner_nominal
 from hangarscan.geometry import pose_T, perturb_T, make_T, rot_xyz, yaw_of, pose_error
-from hangarscan.sim.tls import TLSModel, ScanData
+from hangarscan.sim.tls import TLSModel
 from hangarscan.sim.world import TruthWorld
 
 DEG = np.pi / 180

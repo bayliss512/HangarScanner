@@ -1,5 +1,7 @@
 # Hangar Scan: autonomous scanning of an unknown object in a hangar
 
+[![CI](https://github.com/bayliss512/HangarScanner/actions/workflows/ci.yml/badge.svg)](https://github.com/bayliss512/HangarScanner/actions/workflows/ci.yml) · Live simulator: https://hangarscanner.ashleybayliss.com
+
 A fleet of real, commercially available scanners finds an unknown object in the hangar,
 plans where to scan from next, registers every scan to the surveyed hangar, and fuses the
 scans into one stitched point cloud (PLY, hangar world frame).
@@ -145,6 +147,19 @@ Fixed scanners are commissioned once, in the empty hangar, and each run checks t
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q -m "not slow"     # isolation checks (fast)
-pytest -q                   # plus a full run with file-open tracing (~5 min)
+pytest -q -m "not slow"     # unit + isolation tests (~5 s)
+pytest -q                   # plus two full scored missions (~5 min)
+python tools/smoke_web.py https://hangarscanner.ashleybayliss.com   # live site: upload, run, download PLY
 ```
+
+| Suite | What it checks |
+|---|---|
+| `tests/test_core.py` | Rigid transforms and Umeyama fit; **scan registration recovers the true pose to < 5 mm / 0.05° from a 0.3 m / 2° prior**; target matching is one-to-one; fusion keeps the best point per voxel; PLY round-trips (and opens in trimesh); the error model; the judge-style scorer; object detection; Spot paths detour round obstacles and never cross unknown space; ≤ 20 perception sensors; the BOM covers every scanner |
+| `tests/test_isolation.py` | The autonomy never imports the simulator or opens the object STL (static checks, plus file-open tracing during a real run) |
+| `tests/test_mission.py` | A full autonomous mission on the capsule, scored against the STL: coverage, RMS, zero collisions, scan-pose error vs truth, valid world-frame PLY |
+| `tests/test_server.py` | Web endpoints, upload validation, path traversal |
+| `tools/smoke_web.py` | A deployed service end to end over HTTP |
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request: lint
+(ruff, JS syntax), the unit tests on Python 3.12 and 3.13, the scored end-to-end mission,
+and a build of the production Docker image followed by the web smoke test against it.
