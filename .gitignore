@@ -10,3 +10,4 @@ deploy/cloudflared/*.json
 deploy/cloudflared/config.yml
 .claude/
 .ruff_cache/
+data/Hangar_model.stl

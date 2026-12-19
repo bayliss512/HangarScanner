@@ -46,11 +46,16 @@ object in the hangar before the run, to test random placements).
 
 `hangarscan.config.hangar_stl_path()` uses `data/Hangar_model.stl` (the challenge's hangar
 STL) when it exists. Otherwise it uses `data/hangar_procedural.stl`, which is generated
-from the published dimensions by `python -m hangarscan.sim.hangar_gen`. **Put the official
-hangar STL in `data/Hangar_model.stl` before judging**, then rerun the one-time commissioning:
+from the published dimensions by `python -m hangarscan.sim.hangar_gen`. The official STL is
+GMR's file, so it is not committed: download it from the challenge's Environment page into
+`data/Hangar_model.stl`. The live simulator and the published results use the official STL;
+CI uses the procedural stand-in.
+
+Each hangar has its own one-time fixed-scanner commissioning file,
+`config/commissioning_<hangar file stem>.json` (both are committed). To redo it:
 
 ```bash
-python -m hangarscan.commission     # empty hangar only; writes config/commissioning.json
+python -m hangarscan.commission     # empty hangar only; no object involved
 ```
 
 ## Web service (shareable link)

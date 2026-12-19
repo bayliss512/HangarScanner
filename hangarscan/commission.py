@@ -2,7 +2,7 @@
 
 In the EMPTY hangar (no object), each fixed scanner takes several target scans. Each scan
 is registered to the surveyed target network (and the hangar map), and the poses are
-averaged. The result is stored in config/commissioning.json and used as each fixed
+averaged. The result is stored in config/commissioning_<hangar>.json and used as each fixed
 scanner's pose estimate in every run, where a run-time target check verifies it.
 This is the same procedure a survey crew would follow after installing the brackets.
 
@@ -15,7 +15,7 @@ import json
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from hangarscan.config import Config, CONFIG_DIR, hangar_stl_path
+from hangarscan.config import Config, commissioning_path, hangar_stl_path
 from hangarscan.sim.world import TruthWorld
 from hangarscan.sim.simulator import Simulator
 from hangarscan.autonomy.hangar_map import HangarMap
@@ -58,7 +58,7 @@ def commission(verbose: bool = True) -> dict:
             e = pose_error(T, a.T_true)
             print(f"{aid}: {np.mean(nt):.0f} targets/scan, spread {spread:.2f} mm "
                   f"(sim audit: {e[0]*1000:.2f} mm, {np.rad2deg(e[1]):.4f} deg)")
-    (CONFIG_DIR / "commissioning.json").write_text(json.dumps(
+    commissioning_path(hp).write_text(json.dumps(
         {"hangar_file": hp.name, "scans_per_scanner": N_SCANS, "scanners": out}, indent=2))
     return out
 

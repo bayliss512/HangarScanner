@@ -27,7 +27,7 @@ import numpy as np
 
 import open3d as o3d
 
-from hangarscan.config import Config, CONFIG_DIR
+from hangarscan.config import Config, commissioning_path
 from hangarscan.geometry import apply_T, inv_T, pose_T, yaw_of, pose_error
 from hangarscan.autonomy.hangar_map import HangarMap
 from hangarscan.autonomy.registration import register_scan, voxel_down
@@ -96,12 +96,12 @@ class Mission:
         self.ref_acc = Accumulator(0.02, 10 ** 9)
         self.step_eff = {}
         self.commissioned = {}
-        cp = CONFIG_DIR / "commissioning.json"
+        cp = commissioning_path()
         if cp.exists():
             d = json.loads(cp.read_text())
             self.commissioned = {k: np.array(v["T"]) for k, v in d["scanners"].items()}
         else:
-            self._say("no commissioning.json: fixed scanners use run-time registration only")
+            self._say(f"no {cp.name}: fixed scanners use run-time registration only")
         self._say(f"map ready in {time.time() - t:.1f}s")
 
     def _say(self, msg):

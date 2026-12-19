@@ -10,8 +10,8 @@ COPY --chown=app . .
 RUN mkdir -p /app/runs_web && chown app /app/runs_web
 USER app
 ENV HANGARSCAN_RUNS=/app/runs_web PYTHONUNBUFFERED=1
-# one-time fixed-scanner commissioning is stored in config/commissioning.json;
+# one-time fixed-scanner commissioning is stored in config/commissioning_<hangar>.json;
 # it is regenerated here only if missing (empty hangar, no object involved)
-RUN test -f config/commissioning.json || python -m hangarscan.commission
+RUN python -c "import sys; from hangarscan.config import commissioning_path as c; sys.exit(0 if c().exists() else 1)" || python -m hangarscan.commission
 EXPOSE 7860
 CMD ["uvicorn", "server.app:app", "--host", "0.0.0.0", "--port", "7860"]

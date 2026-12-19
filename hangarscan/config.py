@@ -50,6 +50,12 @@ def hangar_stl_path() -> Path:
     return p
 
 
+def commissioning_path(hangar: Path | None = None) -> Path:
+    """Fixed-scanner commissioning file for this hangar model (one per hangar STL)."""
+    stem = (hangar or hangar_stl_path()).stem
+    return CONFIG_DIR / f"commissioning_{stem}.json"
+
+
 def split_crane(mesh):
     """Split the hangar mesh into static structure and the movable crane parts.
 
