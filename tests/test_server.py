@@ -33,3 +33,8 @@ def test_rejects_bad_upload():
 def test_unknown_run():
     assert c.get("/api/runs/does-not-exist").status_code == 404
     assert c.get("/api/runs/..%2F..%2Fetc").status_code in (400, 404)
+
+
+def test_ui_is_revalidated_after_deploys():
+    for path in ("/", "/static/app.js", "/static/style.css"):
+        assert c.get(path).headers.get("cache-control") == "no-cache", path

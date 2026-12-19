@@ -37,6 +37,16 @@ MAX_UPLOAD = 200 * 1024 * 1024
 app = FastAPI(title="Hangar Scan - autonomous scanning simulation")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
+
+@app.middleware("http")
+async def revalidate_ui(request, call_next):
+    """Make browsers and the Cloudflare edge revalidate the UI (ETag -> 304) so a deploy shows
+    up at once, instead of new HTML being served with a stylesheet or script cached for hours."""
+    resp = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        resp.headers.setdefault("Cache-Control", "no-cache")
+    return resp
+
 _queue: list[str] = []
 _lock = threading.Lock()
 
