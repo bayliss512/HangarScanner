@@ -2,26 +2,71 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
 <title>Hangar Scan · system</title>
-<style>
-body { font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d1d1f; background: #f6f4ee; margin: 0; }
-main { max-width: 860px; margin: 0 auto; padding: 32px 20px 60px; }
-h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 18px; margin-top: 28px; }
-.sub { color: #6b6b6b; margin-top: 0; }
-table { border-collapse: collapse; width: 100%; font-size: 14px; background: #fff; }
-td, th { border-bottom: 1px solid #e4e1d8; padding: 6px 8px; text-align: left; vertical-align: top; }
-th { color: #6b6b6b; font-weight: 500; }
-ol li, ul li { margin: 4px 0; }
-a { color: #1f5a96; }
-</style>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
 </head>
-<body>
-<main>
-<h1>How the system works</h1>
-<p class="sub">Autonomous scanning of an unknown object in an 80 × 72 m hangar, using real scanners and the hangar's own crane.</p>
+<body class="doc">
+<header>
+  <a class="brand" href="../">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27V14L16 5l13 9v13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M9 27l7-11 7 11" fill="none" stroke="#35d0ff" stroke-width="2" stroke-linejoin="round" opacity=".9"/><circle cx="16" cy="16" r="2.4" fill="#ffb020"/></svg>
+    <span>Hangar Scan <small>how the system works</small></span>
+  </a>
+  <nav><a href="../">Simulator</a></nav>
+</header>
 
+<article>
+<section class="hero">
+  <p class="eyebrow">System overview</p>
+  <h1>Find, scan and model an unknown object in an 80 × 72 m hangar</h1>
+  <p class="lead">Two catwalk scanners, the hangar's own crane and five wheeled robots, all carrying the same Leica BLK360, work out where the object is and plan every view themselves.</p>
+  <div class="stats">
+    <div><b>10.0</b><span>minutes to a full scan of a Boeing 787</span></div>
+    <div><b>99.7 %</b><span>of the surface within 100 mm</span></div>
+    <div><b>3.8 mm</b><span>RMS point error</span></div>
+    <div><b>$332,824</b><span>hardware, 13 of 20 sensors</span></div>
+  </div>
+</section>
+
+<section class="showroom">
+  <div class="show-stage">
+    <div id="show"></div>
+    <div class="show-caption"><span id="show-mode" class="pill">driving</span> <span id="show-note" class="muted small"></span></div>
+  </div>
+  <div class="show-side">
+    <div class="tabs" role="tablist">
+      <button class="on" data-m="ranger" role="tab">Ranger Mini</button>
+      <button data-m="fixed" role="tab">Catwalk scanner</button>
+      <button data-m="crane" role="tab">Crane cradle</button>
+    </div>
+    <div class="show-text" data-m="ranger">
+      <h2>AgileX Ranger Mini 3.0</h2>
+      <p>Four independently steered hub-motor wheels: it drives, crabs sideways and turns on the spot, so it can line up a view under a wing without a three-point turn.</p>
+      <ul><li>BLK360 on a 1.2 m aluminium mast</li><li>SLAMTEC RPLIDAR S3 obstacle lidar on the front deck</li><li>Status light: green idle, amber driving, cyan scanning</li><li>720 × 500 mm, 1.8 m/s, e-stop and dock</li></ul>
+    </div>
+    <div class="show-text hidden" data-m="fixed">
+      <h2>Catwalk bracket</h2>
+      <p>A fabricated cantilever clamps to the 12 m catwalk rail and holds a BLK360 0.6 m clear of it. Two of them, on opposite corners, take the first search scans and find the object at t = 0.</p>
+      <ul><li>Clamp plate, post, arm and diagonal brace</li><li>Commissioned once against the surveyed targets</li><li>No moving parts besides the scanner head</li></ul>
+    </div>
+    <div class="show-text hidden" data-m="crane">
+      <h2>Crane cradle</h2>
+      <p>A sling frame on the hook of the hangar's overhead crane carries a BLK360 upside down, for top views from anywhere over the floor without touching it.</p>
+      <ul><li>Lowest safe height checked before every move</li><li>Crane's own laser distance sensors give its position</li><li>Scans the wing tops and fuselage crown</li></ul>
+    </div>
+  </div>
+</section>
+
+<section>
 <h2>Hardware</h2>
+<div class="table">
 <table>
 <tr><th>Platform</th><th>Sensor</th><th>Role</th></tr>
 <tr><td>2 brackets on opposite corners of the 12 m catwalk</td><td>Leica BLK360 (2nd gen)</td><td>Finds the object at t = 0; high views</td></tr>
@@ -29,10 +74,13 @@ a { color: #1f5a96; }
 <tr><td>5 × AgileX Ranger Mini 3.0 wheeled robots (with dock), 1.2 m mast</td><td>Leica BLK360 (2nd gen) + SLAMTEC RPLIDAR S3 obstacle lidar</td><td>Low views: under wings and fuselage, landing gear, stands</td></tr>
 <tr><td>Walls, catwalk rails, roof grid</td><td>358 surveyed black-and-white targets</td><td>Pose of every scan, independent of odometry</td></tr>
 </table>
-<p>13 perception sensors (limit 20): 8 laser scanners and 5 obstacle lidars. The crane's laser distance sensors measure the crane itself. Hardware total $332,824; full prices and sources are in the BOM.</p>
+</div>
+<p class="muted">13 perception sensors (limit 20): 8 laser scanners and 5 obstacle lidars. The crane's laser distance sensors measure the crane itself. Hardware total $332,824; full prices and sources are in the BOM.</p>
+</section>
 
+<section>
 <h2>Autonomy</h2>
-<ol>
+<ol class="steps">
 <li><b>Search.</b> Every scanner takes a fast full-dome scan. Points that are not the hangar are clustered into the object.</li>
 <li><b>Register.</b> Each scan goes through robust ICP to the hangar map, then a fit to the surveyed targets, then refinement against the cloud so far. The robots never receive a true pose.</li>
 <li><b>Map.</b> A 3-D occupancy grid records, per object voxel, the best sample spacing and accuracy seen so far.</li>
@@ -40,15 +88,107 @@ a { color: #1f5a96; }
 <li><b>Move.</b> The ground robots follow collision-free paths on a traversability grid, keeping 2 m from each other's routes. The crane makes collision-checked moves at the lowest safe height.</li>
 <li><b>Fuse.</b> All scans of each voxel are combined, weighted by predicted accuracy; poor points that a better point already covers are dropped. The result is a binary PLY in the hangar frame.</li>
 </ol>
+</section>
 
+<section>
 <h2>The viewer</h2>
 <ul>
-<li>Coloured points show which platform measured them. Translucent domes and rotating fans show a scanner that is scanning.</li>
-<li>Lines show robot paths. Black discs are the fiducial targets.</li>
-<li>A red marker and banner show a collision; every collision is also listed in the report.</li>
+<li>Coloured points show which platform measured them; each robot's side stripe and path share its colour.</li>
+<li>Labels and the fleet panel show each platform's state and battery. Click one to follow it with the camera.</li>
+<li>A cyan dome and rotating fan show a scanner that is scanning; its head turns and its light ring pulses.</li>
+<li>Ranger Mini wheels steer and roll with the robot's motion; the crane's wheels, drum and beacon move with it.</li>
+<li>Black discs are the fiducial targets. A red marker and banner show a collision; every collision is also in the report.</li>
 <li>Use the speed menu to fast-forward, and <i>Live</i> to jump to the newest state.</li>
 </ul>
-<p><a href="/">Back to the simulator</a></p>
-</main>
+<p><a class="btn primary" href="../">Open the simulator</a></p>
+</section>
+</article>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import * as models from "./models.js";
+
+const host = document.getElementById("show");
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+host.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.6;
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3428, 1.2));
+const sun = new THREE.DirectionalLight(0xfff3e0, 1.8); sun.position.set(-3, -4, 6); scene.add(sun);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100); camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.autoRotate = true; controls.autoRotateSpeed = 1.2; controls.enablePan = false;
+
+// floor disc with a fine grid
+const floor = new THREE.Mesh(new THREE.CircleGeometry(1.6, 64), new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 0.9 }));
+scene.add(floor);
+const grid = new THREE.PolarGridHelper(1.6, 8, 6, 64, 0x2f3f55, 0x253244); grid.rotation.x = Math.PI / 2; grid.position.z = 0.002; scene.add(grid);
+
+const pieces = {
+  ranger: { obj: models.rangerMini(1.2, "blk360", 0x2ee59d), target: [0, 0, 0.55], cam: [2.5, -2.1, 1.25] },
+  fixed: { obj: models.fixedScanner(1.7, 0, "blk360", 0x4c9aff), target: [0.3, 0, 0.95], cam: [2.9, -2.4, 1.9] },
+  crane: { obj: null, target: [0, 0, 0.85], cam: [2.2, -1.9, 1.4] },
+};
+// crane: just the hook, cradle and scanner, hung from the top of the frame
+const cr = models.crane(4, 1.6, "blk360", 0xffb020);
+cr.userData.bridge.children.forEach((c) => { if (c !== cr.userData.trolley) c.visible = false; });
+cr.userData.trolley.children.forEach((c) => { if (c !== cr.userData.hook && !cr.userData.ropes.includes(c)) c.visible = false; });
+const craneHolder = new THREE.Group(); craneHolder.add(cr); craneHolder.position.z = -0.6; pieces.crane.obj = craneHolder;
+for (const p of Object.values(pieces)) { p.obj.visible = false; scene.add(p.obj); }
+
+let current = "ranger";
+function show(m) {
+  current = m;
+  for (const [k, p] of Object.entries(pieces)) p.obj.visible = k === m;
+  controls.target.set(...pieces[m].target); camera.position.set(...pieces[m].cam);
+  floor.visible = grid.visible = m !== "crane";
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+  document.querySelectorAll(".show-text").forEach((d) => d.classList.toggle("hidden", d.dataset.m !== m));
+}
+document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => show(b.dataset.m)));
+show("ranger");
+
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(host); resize();
+
+// a demo cycle: drive, crab sideways, turn on the spot, scan
+const CYCLE = [
+  { name: "driving", note: "driving forward", len: 3, v: [0.8, 0], w: 0 },
+  { name: "driving", note: "crabbing sideways: all four wheels steer 90°", len: 3, v: [0, 0.6], w: 0 },
+  { name: "driving", note: "turning on the spot", len: 3, v: [0, 0], w: 1.2 },
+  { name: "driving", note: "arcing around a corner", len: 3, v: [0.6, 0], w: 0.7 },
+  { name: "scanning", note: "BLK360 head turns once per scan", len: 4, v: [0, 0], w: 0 },
+  { name: "idle", note: "", len: 1.5, v: [0, 0], w: 0 },
+];
+const total = CYCLE.reduce((a, c) => a + c.len, 0);
+let last = performance.now(), clock = 0, shown = "";
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.1); last = now; clock += dt;
+  let tc = clock % total, step = CYCLE[0];
+  for (const c of CYCLE) { if (tc < c.len) { step = c; break; } tc -= c.len; }
+  const phase = tc / step.len;
+  const s = { dt, simDt: dt, wall: now / 1000, yaw: 0, vx: step.v[0], vy: step.v[1], yawRate: step.w, state: step.name, phase };
+  if (current === "ranger") models.animateRanger(pieces.ranger.obj, s);
+  else if (current === "fixed") models.animateFixed(pieces.fixed.obj, { ...s, state: step.name === "idle" ? "idle" : "scanning", phase: (clock % 6) / 6 });
+  else { models.setCrane(cr, 0, 0, 0.9 + 0.05 * Math.sin(clock), 0.9); models.animateCrane(cr, { ...s, state: "scanning", phase: (clock % 6) / 6 }); }
+  const label = current === "ranger" ? step.name : "scanning", note = current === "ranger" ? step.note : "head turns once per scan";
+  if (shown !== label + note) {
+    shown = label + note;
+    const pill = document.getElementById("show-mode"); pill.textContent = label; pill.dataset.state = label;
+    document.getElementById("show-note").textContent = note;
+  }
+  controls.update(); renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
 </body>
 </html>

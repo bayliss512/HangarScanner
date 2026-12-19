@@ -1,33 +1,41 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
+import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import * as models from "./models.js";
 
 const $ = (id) => document.getElementById(id);
-const PALETTE = { fixed: 0x2f6fb0, crane: 0xe08a00, ground: 0x2e9d57 };
 const AGENT_COLORS = {};
 const SENSOR_NAMES = { rtc360: "Leica RTC360", blk360: "Leica BLK360" };
 const fmtT = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60), r = Math.floor(s % 60); return `${m}:${String(r).padStart(2, "0")}`; };
 
 // ------------------------------------------------------------------ scene
 const host = $("canvas");
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.localClippingEnabled = true;
-renderer.setClearColor(0xf6f4ee);
+renderer.setClearColor(0x000000, 0);                    // the stage's CSS gradient shows through
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 host.appendChild(renderer.domElement);
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.domElement.className = "labels";
+host.appendChild(labelRenderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 2000);
 camera.up.set(0, 0, 1);
 camera.position.set(-70, -95, 60);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 0, 5);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8c8577, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-40, -60, 90); scene.add(sun);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;   // reflections for metal parts
+scene.environmentIntensity = 0.45;
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3428, 1.3));
+const sun = new THREE.DirectionalLight(0xfff3e0, 1.6); sun.position.set(-40, -60, 90); scene.add(sun);
+const rim = new THREE.DirectionalLight(0x9ec5ff, 0.6); rim.position.set(50, 70, 30); scene.add(rim);
 
 function resize() {
   const w = host.clientWidth, h = host.clientHeight;
-  renderer.setSize(w, h); camera.aspect = w / h;
+  renderer.setSize(w, h); labelRenderer.setSize(w, h); camera.aspect = w / h;
   // portrait screens: widen the vertical FOV so the hangar's width still fits (capped to limit distortion)
   const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(22.5)) * 1.6);
   camera.fov = camera.aspect >= 1.6 ? 45 : Math.min(70, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hfov / 2) / camera.aspect)));
@@ -38,11 +46,11 @@ if (window.ResizeObserver) new ResizeObserver(resize).observe(host);   // stacke
 
 const clipFront = new THREE.Plane(new THREE.Vector3(0, 1, 0), 35.8);     // remove y < -35.8 (front wall)
 const clipRoof = new THREE.Plane(new THREE.Vector3(0, 0, -1), 23.9);     // remove z > 23.9 (roof)
-const hangarMat = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.9, side: THREE.DoubleSide,
+const hangarMat = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide,
   clippingPlanes: [clipFront, clipRoof] });
-const objMat = new THREE.MeshStandardMaterial({ color: 0x9fb4c8, roughness: 0.6, transparent: true, opacity: 0.35, depthWrite: false });
+const objMat = new THREE.MeshStandardMaterial({ color: 0xa9c4e0, roughness: 0.5, metalness: 0.2, transparent: true, opacity: 0.3, depthWrite: false });
 const layers = { hangar: new THREE.Group(), object: new THREE.Group(), points: new THREE.Group(), paths: new THREE.Group(),
-  fov: new THREE.Group(), fid: new THREE.Group(), robots: new THREE.Group(), coll: new THREE.Group() };
+  fov: new THREE.Group(), fid: new THREE.Group(), robots: new THREE.Group(), coll: new THREE.Group(), labels: new THREE.Group() };
 Object.values(layers).forEach((g) => scene.add(g));
 
 const loader = new STLLoader();
@@ -129,21 +137,26 @@ function visibleCount(time) {
 }
 
 // ------------------------------------------------------------------ robots
+function clearLabels() { for (const l of [...layers.labels.children]) { l.element.remove(); layers.labels.remove(l); } }
 function buildRobots() {
-  layers.robots.clear(); layers.paths.clear(); robots = {};
+  layers.robots.clear(); layers.paths.clear(); clearLabels(); robots = {};
   let ci = 0;
-  const shades = { fixed: [0x2f6fb0, 0x3d82c4, 0x5094d1, 0x1f5a96, 0x6aa6dc, 0x2a6aa8, 0x4f8fd0, 0x7bb3e6],
-    crane: [0xe08a00], ground: [0x2e9d57, 0x7a3fb0, 0xc0392b, 0x16a3a3, 0x8e6b23, 0xd35fa0] };
+  const shades = { fixed: [0x4c9aff, 0x7ab4ff, 0x2f7de0, 0x9cc7ff, 0x5c8fd6, 0x3b6fc2, 0x8fb8f0, 0x6aa6dc],
+    crane: [0xffb020], ground: [0x2ee59d, 0xb17cff, 0xff5c6c, 0x2fd6e0, 0xf2d24b, 0xff7ac2] };
   const count = { fixed: 0, crane: 0, ground: 0 };
   for (const [id, a] of Object.entries(data.agents)) {
     const k0 = a.keyframes[0];
     let m;
-    if (a.kind === "fixed") m = models.fixedScanner(k0.z, k0.z > 10 ? 12 : 6, a.sensor);
-    else if (a.kind === "crane") m = models.crane(70, 20.9, a.sensor);
-    else m = models.rangerMini(k0.z, a.sensor);
+    const col = AGENT_COLORS[id] = shades[a.kind][count[a.kind]++ % shades[a.kind].length];
+    if (a.kind === "fixed") m = models.fixedScanner(k0.z, k0.z > 10 ? 12 : 6, a.sensor, col);
+    else if (a.kind === "crane") m = models.crane(70, 20.9, a.sensor, col);
+    else m = models.rangerMini(k0.z, a.sensor, col);
     layers.robots.add(m);
-    AGENT_COLORS[id] = shades[a.kind][count[a.kind]++ % shades[a.kind].length];
-    robots[id] = { model: m, kind: a.kind, kf: a.keyframes };
+    const el = document.createElement("div"); el.className = "tag";
+    el.innerHTML = `<i style="background:${hex(col)}"></i><b>${id}</b><span></span>`;
+    el.onclick = () => follow(id);
+    const label = new CSS2DObject(el); layers.labels.add(label);
+    robots[id] = { model: m, kind: a.kind, kf: a.keyframes, label, el };
     if (a.kind !== "fixed") {
       const line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: AGENT_COLORS[id] }));
       line.frustumCulled = false; layers.paths.add(line); robots[id].path = line;
@@ -153,9 +166,32 @@ function buildRobots() {
   renderLegend();
 }
 
+const hex = (c) => "#" + c.toString(16).padStart(6, "0");
+const PLATFORM = { fixed: "Catwalk", crane: "Crane", ground: "Ranger Mini" };
 function renderLegend() {
-  $("legend").innerHTML = Object.entries(data.agents).map(([id, a]) =>
-    `<div><i style="background:#${AGENT_COLORS[id].toString(16).padStart(6, "0")}"></i>${id} · ${a.kind === "fixed" ? "fixed" : a.kind === "crane" ? "crane +" : "Ranger Mini +"} ${SENSOR_NAMES[a.sensor] || a.sensor}</div>`).join("");
+  $("legend").innerHTML = `<div class="legend-h">Fleet <span class="muted">· click to follow</span></div>` +
+    Object.entries(data.agents).map(([id, a]) =>
+    `<button class="lg" data-id="${id}" title="${PLATFORM[a.kind]} with ${SENSOR_NAMES[a.sensor] || a.sensor}"><i style="background:${hex(AGENT_COLORS[id])}"></i><b>${id}</b><span>${PLATFORM[a.kind]}</span><em data-st="${id}"></em></button>`).join("");
+  $("legend").querySelectorAll(".lg").forEach((b) => (b.onclick = () => follow(b.dataset.id)));
+}
+
+// camera follow: click a robot's tag or legend entry; click again (or drag far) to release
+let following = null;
+const followOff = new THREE.Vector3();
+function follow(id) {
+  following = following === id ? null : id;
+  document.querySelectorAll(".lg, .tag").forEach((e) => e.classList.remove("on"));
+  if (!following) { $("follow-chip").classList.add("hidden"); return; }
+  const r = robots[id]; const p = robotPos(r, t);
+  const dist = r.kind === "ground" ? 4 : r.kind === "crane" ? 14 : 6;
+  followOff.copy(camera.position).sub(controls.target).setLength(dist);
+  controls.target.copy(p); camera.position.copy(p).add(followOff);
+  r.el.classList.add("on"); $("legend").querySelector(`[data-id="${id}"]`)?.classList.add("on");
+  $("follow-chip").classList.remove("hidden"); $("follow-name").textContent = id;
+}
+function robotPos(r, time) {
+  const [a, b, u] = kfAt(r.kf, time);
+  return new THREE.Vector3(lerp(a.x, b.x, u), lerp(a.y, b.y, u), r.kind === "ground" ? 0.8 : lerp(a.z, b.z, u));
 }
 
 function kfAt(kf, time) {
@@ -169,24 +205,44 @@ function kfAt(kf, time) {
 const lerp = (a, b, u) => a + (b - a) * u;
 const lerpAng = (a, b, u) => { let d = ((b - a + Math.PI) % (2 * Math.PI)) - Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return a + d * u; };
 
-function updateRobots(time) {
+const STATE_TXT = { scanning: "scanning", driving: "driving", moving: "moving", idle: "idle" };
+function updateRobots(time, wallDt, simDt, wall, scanning) {
   for (const [id, r] of Object.entries(robots)) {
     const [a, b, u] = kfAt(r.kf, time);
     const x = lerp(a.x, b.x, u), y = lerp(a.y, b.y, u), z = lerp(a.z, b.z, u), yaw = lerpAng(a.yaw, b.yaw, u);
+    const sc = scanning[id];
+    const state = sc ? "scanning" : (u > 0 && u < 1 ? a.state : "idle") || "idle";
+    const anim = { dt: wallDt, simDt, wall, state, phase: sc ? sc.phase : 0, yaw, vx: 0, vy: 0, yawRate: 0 };
+    if (u > 0 && u < 1 && b.t > a.t) {
+      const T = b.t - a.t; anim.vx = (b.x - a.x) / T; anim.vy = (b.y - a.y) / T; anim.yawRate = (lerpAng(a.yaw, b.yaw, 1) - a.yaw) / T;
+    }
     if (r.kind === "fixed") {
       r.model.position.set(x - 0.6 * Math.cos(yaw), y - 0.6 * Math.sin(yaw), 0); r.model.rotation.z = yaw;
+      models.animateFixed(r.model, anim);
+      r.label.position.set(x, y, z + 1.4);
     } else if (r.kind === "crane") {
       models.setCrane(r.model, lerp(a.bx ?? x, b.bx ?? x, u), lerp(a.ty ?? y, b.ty ?? y, u), z);
+      models.animateCrane(r.model, anim);
+      r.label.position.set(x, y, z + 3.2);
     } else {
       r.model.position.set(x, y, 0); r.model.rotation.z = yaw;
-      r.dist = (r.dist ?? 0);
-      const d = Math.hypot(x - (r.lx ?? x), y - (r.ly ?? y)); r.dist += d; r.lx = x; r.ly = y;
-      models.animateRanger(r.model, r.dist);
+      models.animateRanger(r.model, anim);
+      r.label.position.set(x, y, z + 0.9);
+    }
+    const bat = a.battery != null ? ` · ${Math.round(lerp(a.battery, b.battery ?? a.battery, u) * 100)}%` : "";
+    const txt = (STATE_TXT[state] || state) + bat;
+    if (r.txt !== txt) {
+      r.txt = txt; r.el.lastChild.textContent = txt; r.el.dataset.state = state;
+      const lg = $("legend").querySelector(`[data-st="${id}"]`); if (lg) { lg.textContent = STATE_TXT[state] || state; lg.dataset.state = state; }
     }
     if (r.path && $("L-paths").checked) {
-      const pts = r.kf.filter((k) => k.t <= time).map((k) => new THREE.Vector3(k.x, k.y, r.kind === "ground" ? 0.05 : k.z + 0.3));
-      pts.push(new THREE.Vector3(x, y, r.kind === "ground" ? 0.05 : z + 0.3));
-      r.path.geometry.setFromPoints(pts);
+      const geo = r.path.geometry, zOf = (k) => (r.kind === "ground" ? 0.05 : k + 0.3);
+      if (!geo.attributes.position || geo.attributes.position.count < r.kf.length + 1)   // sized once for the whole route
+        geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array((r.kf.length + 1) * 6), 3));
+      const arr = geo.attributes.position.array; let n = 0;
+      for (const k of r.kf) { if (k.t > time) break; arr[n * 3] = k.x; arr[n * 3 + 1] = k.y; arr[n * 3 + 2] = zOf(k.z); n++; }
+      arr[n * 3] = x; arr[n * 3 + 1] = y; arr[n * 3 + 2] = zOf(z); n++;
+      geo.attributes.position.needsUpdate = true; geo.setDrawRange(0, n);
     }
   }
 }
@@ -197,17 +253,19 @@ function fovMesh(i) {
   if (!fovPool[i]) {
     const g = new THREE.Group();
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI * (150 / 180)),
-      new THREE.MeshBasicMaterial({ color: 0xffb000, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide }));
+      new THREE.MeshBasicMaterial({ color: 0x35d0ff, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }));
     dome.rotation.x = Math.PI / 2; dome.rotation.x = 0; g.add(dome);
     const fan = new THREE.Mesh(new THREE.CircleGeometry(1, 32, -Math.PI / 3, Math.PI * (150 / 180)),
-      new THREE.MeshBasicMaterial({ color: 0xff7a00, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
+      new THREE.MeshBasicMaterial({ color: 0x35d0ff, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
     fan.rotation.x = Math.PI / 2; const fanHolder = new THREE.Group(); fanHolder.add(fan); g.add(fanHolder);
     g.userData = { dome, fanHolder }; layers.fov.add(g); fovPool[i] = g;
   }
   return fovPool[i];
 }
 function updateFOV(time) {
-  let i = 0; const active = [];
+  let i = 0; const active = []; const byAgent = {};
+  for (const s of data.scans) if (s.t_start <= time && time < s.t_end)
+    byAgent[s.agent] = { phase: (time - s.t_start) / Math.max(s.t_end - s.t_start, 1e-6), scan: s };
   if ($("L-fov").checked) for (const s of data.scans) {
     if (s.t_start <= time && time < s.t_end) {
       const r = robots[s.agent]; if (!r) continue;
@@ -217,11 +275,12 @@ function updateFOV(time) {
       g.position.set(lerp(a.x, b.x, u), lerp(a.y, b.y, u), lerp(a.z, b.z, u)); g.scale.setScalar(R);
       g.userData.dome.rotation.set(-Math.PI / 2, 0, 0); g.userData.dome.rotation.x = Math.PI / 2 * 0 - Math.PI / 2 + Math.PI;
       g.userData.fanHolder.rotation.z = ((time - s.t_start) / (s.t_end - s.t_start)) * Math.PI * 2;
-      active.push(`${s.agent} scanning (${s.setting}${s.search ? ", search" : ""})`);
+      active.push(`<span class="dotc" style="background:${hex(AGENT_COLORS[s.agent] || 0xffffff)}"></span>${s.agent} · ${s.search ? "search" : s.setting}`);
     }
   }
   for (; i < fovPool.length; i++) fovPool[i].visible = false;
-  $("hud-active").innerHTML = active.length ? active.join("<br>") : "";
+  $("hud-active").innerHTML = active.length ? active.join("") : "";
+  return byAgent;
 }
 
 function buildFiducials() {
@@ -258,23 +317,30 @@ function updateCollisions(time) {
 // ------------------------------------------------------------------ playback
 function maxT() { return Math.max(data.live_edge_t || 0, ...(data.scans || []).map((s) => s.t_end), 1); }
 function frame(now) {
-  const dt = (now - lastFrame) / 1000; lastFrame = now;
+  const dt = Math.min((now - lastFrame) / 1000, 0.1); lastFrame = now;
+  const t0 = t;
   if (playing && run) {
     t += dt * Number($("speed").value);
     const edge = data.done ? maxT() : (data.live_edge_t || 0);
     if (t > edge) { t = edge; }
   }
   if (run) {
-    updateRobots(t); updateFOV(t); updateCollisions(t);
+    const scanning = updateFOV(t);
+    updateRobots(t, dt, t - t0, now / 1000, scanning); updateCollisions(t);
+    if (following && robots[following]) {                       // keep the camera's offset, move with the robot
+      const p = robotPos(robots[following], t), d = p.clone().sub(controls.target);
+      controls.target.add(d); camera.position.add(d);
+    }
     if (pointsObj) pointsObj.geometry.setDrawRange(0, visibleCount(t));
     $("scrub").value = String(Math.round((t / maxT()) * 1000));
     $("hud-time").textContent = `t = ${fmtT(t)}  ·  ${data.done ? "complete" : "live edge " + fmtT(data.live_edge_t || 0)}`;
     $("k-time").textContent = fmtT(data.done ? maxT() : data.live_edge_t || 0);
   }
-  for (const [k, g] of Object.entries({ hangar: "L-hangar", object: "L-object", points: "L-points", paths: "L-paths", fov: "L-fov", fid: "L-fid" }))
+  for (const [k, g] of Object.entries({ hangar: "L-hangar", object: "L-object", points: "L-points", paths: "L-paths", fov: "L-fov", fid: "L-fid", labels: "L-labels" }))
     layers[k].visible = $(g).checked;
+  $("stage").classList.toggle("no-labels", !$("L-labels").checked);
   hangarMat.clippingPlanes = $("L-roof").checked ? [clipFront] : [clipFront, clipRoof];
-  controls.update(); renderer.render(scene, camera);
+  controls.update(); renderer.render(scene, camera); labelRenderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -299,6 +365,7 @@ async function poll() {
     const firstAgents = !Object.keys(robots).length && Object.keys(p.agents || {}).length;
     data = p; scanEnd = {}; (p.scans || []).forEach((s) => (scanEnd[s.id] = s.t_end));
     if (firstAgents) { buildRobots(); buildFiducials(); }
+    for (const [id, r] of Object.entries(robots)) if (p.agents?.[id]) r.kf = p.agents[id].keyframes;   // live runs grow
     if (!finalLoaded) {
       const buf = await (await fetch(`/api/runs/${run.id}/points?offset=${pointsOffset}`)).arrayBuffer();
       appendPoints(buf); pointsOffset += buf.byteLength / 14;
@@ -345,7 +412,8 @@ function openRun(id, mode) {
   run = { id, mode }; t = 0; followLive = true; finalLoaded = false; pointsOffset = 0;
   pointsMeta.n = 0; if (pointsObj) pointsObj.geometry.setDrawRange(0, 0);
   data = { agents: {}, scans: [], events: [], collisions: [], live_edge_t: 0, done: false };
-  robots = {}; layers.robots.clear(); layers.paths.clear(); layers.object.clear();
+  robots = {}; layers.robots.clear(); layers.paths.clear(); layers.object.clear(); clearLabels();
+  following = null; $("follow-chip").classList.add("hidden"); $("empty").classList.add("hidden");
   $("status-card").classList.remove("hidden"); $("runs-card").classList.add("hidden");
   $("downloads").classList.add("hidden"); $("final").classList.add("hidden");
   $("run-id").textContent = id; $("status-title").textContent = mode === "live" ? "Live run" : "Background run";
@@ -361,6 +429,7 @@ function toggler(btn, target, cls = "open") {
 }
 toggler("legend-btn", "legend");
 toggler("layers-btn", "controls");
+$("follow-chip").onclick = () => following && follow(following);
 const showStage = () => { if (isNarrow()) window.scrollTo({ top: 0, behavior: "smooth" }); };
 const showCard = (id) => { if (isNarrow()) $(id).scrollIntoView({ behavior: "smooth", block: "start" }); };
 

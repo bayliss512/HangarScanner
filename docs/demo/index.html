@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0d1117">
 <title>[offline demo] Hangar Scan · autonomous scanning simulation</title>
 <link rel="stylesheet" href="static/style.css">
 <script type="importmap">
@@ -16,7 +16,10 @@
 </head>
 <body>
 <header>
-  <div class="brand"><span class="dot"></span> Hangar Scan <small>autonomous scan simulation</small></div>
+  <a class="brand" href="./">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27V14L16 5l13 9v13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M9 27l7-11 7 11" fill="none" stroke="#35d0ff" stroke-width="2" stroke-linejoin="round" opacity=".9"/><circle cx="16" cy="16" r="2.4" fill="#ffb020"/></svg>
+    <span>Hangar Scan <small>autonomous scan simulation</small></span>
+  </a>
   <nav><a href="#" id="nav-new">New run</a><a href="#" id="nav-runs">Runs</a><a href="static/about.html" target="_blank">System</a></nav>
 </header>
 
@@ -27,19 +30,31 @@
       <p class="muted">Upload an STL in the hangar frame (metres, z up). The simulator places it in the
         hangar; the robots know only the hangar map and must find it.</p>
       <form id="upload-form">
-        <label class="file"><input type="file" id="stl" accept=".stl" required><span id="stl-name">Choose STL file</span></label>
+        <label class="file"><input type="file" id="stl" accept=".stl" required>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0l-5 5m5-5l5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="stl-name">Choose STL file</span></label>
         <fieldset class="modes">
-          <label><input type="radio" name="mode" value="live" checked> <b>Live</b> &mdash; watch the run as it is computed, with fast-forward</label>
-          <label><input type="radio" name="mode" value="background"> <b>Background</b> &mdash; get a report and the PLY when it is complete</label>
+          <label><input type="radio" name="mode" value="live" checked><span><b>Live</b> Watch the run as it is computed, with fast-forward</span></label>
+          <label><input type="radio" name="mode" value="background"><span><b>Background</b> Get a report and the PLY when it is complete</span></label>
         </fieldset>
-        <button type="submit" id="start">Start run</button>
+        <button type="submit" id="start" class="primary">Start run</button>
       </form>
       <p class="muted small" id="upload-msg"></p>
     </section>
 
+    <section class="card fleet">
+      <h2>The fleet</h2>
+      <ul>
+        <li><i style="background:#4c9aff"></i><b>2</b> catwalk scanners <span>find the object at t = 0</span></li>
+        <li><i style="background:#ffb020"></i><b>1</b> hangar crane <span>top views from 18 m</span></li>
+        <li><i style="background:#2ee59d"></i><b>5</b> Ranger Mini robots <span>low views under wings and fuselage</span></li>
+      </ul>
+      <p class="muted small">Every platform carries a Leica BLK360. 13 of 20 sensors, $332,824 hardware.</p>
+    </section>
+
     <section id="status-card" class="card hidden">
       <h2 id="status-title">Run</h2>
-      <div class="state"><span id="state-pill" class="pill">queued</span> <span id="run-id" class="mono small"></span></div>
+      <div class="state"><span id="state-pill" class="pill">queued</span> <span id="run-id" class="mono small muted"></span></div>
       <div class="kpis">
         <div><span>Sim time</span><b id="k-time">0:00</b></div>
         <div><span>Scans</span><b id="k-scans">0</b></div>
@@ -47,7 +62,7 @@
         <div><span>Collisions</span><b id="k-coll">0</b></div>
       </div>
       <div id="downloads" class="hidden">
-        <a id="dl-ply" class="btn">Download PLY</a>
+        <a id="dl-ply" class="btn primary">Download PLY</a>
         <a id="dl-report" class="btn ghost" target="_blank">Report</a>
         <a id="dl-log" class="btn ghost">Run log</a>
       </div>
@@ -64,10 +79,19 @@
 
   <section id="stage">
     <div id="canvas"></div>
+    <div id="empty">
+      <div>
+        <h1>Autonomous scanning of an unknown object</h1>
+        <p>Two catwalk scanners, five wheeled robots and the hangar crane find, scan and model whatever is parked in an 80 × 72 m hangar.</p>
+        <a class="btn primary" href="#run=20261219-103951-6722e7&amp;mode=live">Watch the Boeing 787 run</a>
+        <span class="muted small">10.0 min · 99.7 % coverage · 0 collisions</span>
+      </div>
+    </div>
     <div id="hud">
       <div id="hud-time">t = 0:00</div>
       <div id="hud-active"></div>
     </div>
+    <button id="follow-chip" class="hidden" type="button" title="Stop following">Following <b id="follow-name"></b> ✕</button>
     <div id="controls">
       <button id="play" title="Play / pause">▶</button>
       <select id="speed" title="Playback speed">
@@ -86,10 +110,11 @@
       <label><input type="checkbox" id="L-paths" checked> Paths</label>
       <label><input type="checkbox" id="L-fov" checked> FOV</label>
       <label><input type="checkbox" id="L-fid" checked> Fiducials</label>
+      <label><input type="checkbox" id="L-labels" checked> Labels</label>
       <select id="colour"><option value="sensor">Colour: sensor</option><option value="height">Colour: height</option></select>
       </div>
     </div>
-    <button id="legend-btn" class="ghost mobile-only" type="button" aria-expanded="false" aria-controls="legend">Legend</button>
+    <button id="legend-btn" class="ghost mobile-only" type="button" aria-expanded="false" aria-controls="legend">Fleet</button>
     <div id="legend"></div>
     <div id="collision-banner" class="hidden"></div>
   </section>
