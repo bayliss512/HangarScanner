@@ -117,6 +117,7 @@ button:disabled { opacity: .5; cursor: default; }
 .lg em { font-style: normal; font-size: 10.5px; color: var(--muted); padding: 0 6px; border-radius: 99px; border: 1px solid var(--line2); }
 .lg em[data-state="scanning"] { color: var(--cyan); border-color: rgba(53,208,255,.5); }
 .lg em[data-state="driving"], .lg em[data-state="moving"] { color: var(--accent); border-color: rgba(255,176,32,.45); }
+#legend:empty { display: none; }
 #collision-banner { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); background: var(--red); color: #fff; padding: 6px 14px; border-radius: 8px; font-weight: 650; }
 #layers { display: contents; }
 #layers label { white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
