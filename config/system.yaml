@@ -81,7 +81,9 @@ ground_robots:
     - {id: S2, dock: {x:  34.0, y:  30.0, yaw_deg: -135}}
     - {id: S3, dock: {x:  34.0, y: -30.0, yaw_deg: 135}}
     - {id: S4, dock: {x: -34.0, y:  30.0, yaw_deg: -45}}
-    - {id: S5, dock: {x:   0.0, y: -32.0, yaw_deg: 90}}
+    # S5 has a short (0.6 m) fixed mast: 0.7 m tall overall, it drives under wings and
+    # bellies the others cannot and scans their undersides from below
+    - {id: S5, dock: {x:   0.0, y: -32.0, yaw_deg: 90}, scanner_height_m: 0.6, body_height_m: 0.7}
 
 fiducials:
   # Leica black-and-white tilt-and-turn targets, surveyed once at installation.

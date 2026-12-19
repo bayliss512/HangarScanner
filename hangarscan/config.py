@@ -129,6 +129,14 @@ def fiducial_layout(cfg: Config) -> tuple[np.ndarray, np.ndarray]:
     return np.array(pts, float), np.array(nrm, float)
 
 
+def ground_unit(cfg: Config, agent_id: str) -> dict:
+    """A ground robot's settings: the fleet defaults with that unit's own overrides
+    (e.g. a shorter mast: scanner_height_m and body_height_m)."""
+    gr = cfg.system["ground_robots"]
+    u = next(u for u in gr["units"] if u["id"] == agent_id)
+    return {**{k: v for k, v in gr.items() if k != "units"}, **u}
+
+
 def fixed_scanner_nominal(cfg: Config) -> list[dict]:
     fs = cfg.system["fixed_scanners"]
     out = []

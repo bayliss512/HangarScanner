@@ -4,8 +4,9 @@
 
 A hangar already has a high, fast, collision-free robot: its overhead crane. We hang a
 Leica BLK360 laser scanner from the crane hook to see the whole top of the object. Five
-AgileX Ranger Mini 3.0 wheeled robots, each carrying a BLK360 on a 1.2 m mast, drive
-around and under it for the low views: wing undersides, landing gear, the belly. Two
+AgileX Ranger Mini 3.0 wheeled robots carry BLK360s, four on a 1.2 m mast and one on a
+0.6 m mast that fits under low wings, and drive around and under it for the low views:
+wing undersides, landing gear, the belly. Two
 more BLK360s on opposite corners of the catwalk find the object at t = 0 and add high
 views. Every scan is registered to a surveyed network of black-and-white targets. A
 next-best-view planner decides where each robot scans next, and all scans of a patch are
@@ -16,18 +17,18 @@ combined, weighted by their predicted accuracy, into one stitched PLY.
 | Measure | Result |
 |---|---|
 | Hardware cost | $332,824 ($297,678-$408,105 range; see BOM) |
-| Time to full scan | 10.0 min simulated, 71 scans (23 min of compute on the web server) |
-| Coverage within 100 mm | 99.3 % |
-| Coverage within 10 mm / 3 mm | 75.4 % / 10.9 % |
-| RMS point error | 3.9 mm (median 1.83 mm) |
-| Scan pose error vs truth | 1.7 mm RMS, 5.5 mm max |
+| Time to full scan | 10.9 min simulated, 71 scans (22 min of compute on the web server) |
+| Coverage within 100 mm | 99.7 % |
+| Coverage within 10 mm / 3 mm | 75.4 % / 10.6 % |
+| RMS point error | 3.9 mm (median 1.85 mm) |
+| Scan pose error vs truth | 1.8 mm RMS, 6.1 mm max |
 | Collisions | 0 (robot-object, robot-hangar and robot-robot) |
-| Points in PLY | 16.3 M (10.9 mm spacing, set from the object's size) |
+| Points in PLY | 15.9 M (10.9 mm spacing, set from the object's size) |
 
-Live site run 20261219-210805-12cbcd. Results vary a little between runs because the
-planner samples candidate positions at random: the design-study run of the same
-configuration took 8.5 min (99.2 % within 100 mm, 3.8 mm RMS), and the run before the
-last planner change 10.0 min (99.7 %, 3.8 mm).
+Live site run 20261219-224700-7d4d0e, with S5 on its short mast. Results vary between
+runs because the planner samples candidate positions at random and parallel numerics
+differ between machines: the same configuration took 9.0 min on a workstation (99.7 %,
+3.9 mm), and earlier versions of this fleet 8.5 to 10.0 min (99.2 to 99.7 %, 3.8 to 3.9 mm).
 
 **How we got here.** Our first design (crane + 2 Spots with RTC360s + 8 catwalk BLK360s)
 reached 99.8 % within 100 mm and 3.3 mm RMS, but took 30.9 min and cost $774k. The
@@ -40,7 +41,7 @@ compared fleets; times are simulated scan time:
 | 3 Ranger Minis + 6 fixed, no crane | $305k | 10.3 min | 93.2 % | 5.4 mm |
 | Crane + 3 Ranger Minis + 4 fixed | $295k | 15.1 min | 99.7 % | 5.1 mm |
 | Crane + 4 Ranger Minis + 4 fixed | $339k | 10.3 min | 98.8 % | 3.8 mm |
-| **Crane + 5 Ranger Minis + 2 fixed (chosen)** | **$333k** | **8.5-10.0 min** | **99.2-99.7 %** | **3.8-3.9 mm** |
+| **Crane + 5 Ranger Minis + 2 fixed (chosen)** | **$333k** | **8.5-10.9 min** | **99.2-99.7 %** | **3.8-3.9 mm** |
 
 Without the crane, the tops of the fuselage and wings are only seen at grazing angles,
 and coverage falls. Robots buy more speed than catwalk scanners do: two fixed scanners
@@ -52,16 +53,18 @@ RTC360 on every robot would bring it down but would add about $350k.
 
 The planner has no knowledge of the 787: it finds whatever is in the hangar and plans every
 view from what has been scanned so far. To check that, the same system (same settings,
-same seed) was run on other objects. The two generic aircraft come from
+same seed) was run on other objects. The rows without a mast note predate the short mast. The two generic aircraft come from
 `tools/make_test_objects.py`, which builds them from primitives at typical sizes and places
 them off-centre and rotated; their STLs are open outer skins rather than closed solids.
 
 | Object | Time | Within 100 mm | Within 10 mm | RMS | Collisions |
 |---|---|---|---|---|---|
-| Boeing 787, official placement | 10.0 min | 99.3 % | 75.4 % | 3.9 mm | 0 |
+| Boeing 787, official placement (all 1.2 m masts) | 10.0 min | 99.3 % | 75.4 % | 3.9 mm | 0 |
 | Boeing 787, turned 180° and moved 3.6 m | 11.7 min | 99.6 % | 75.3 % | 4.0 mm | 0 |
 | Medium helicopter, 16 m, turned -40° | 13.6 min | 99.0 % | 95.6 % | 2.3 mm | 0 |
-| Large business jet, 26 m, turned 25° | 14.5 min | 85.9 % | 80.9 % | 2.5 mm | 0 |
+| Large business jet, 26 m, turned 25° (all 1.2 m masts) | 14.5 min | 85.9 % | 80.9 % | 2.5 mm | 0 |
+| Large business jet, with S5 on a 0.6 m mast | 15.4 min | 97.6 % | 94.0 % | 2.4 mm | 0 |
+| Boeing 787, with S5 on a 0.6 m mast | 9.0 / 10.9 min | 99.7 % | 73.8 / 75.4 % | 3.9 mm | 0 |
 
 What these runs found, and what changed:
 
@@ -75,11 +78,18 @@ What these runs found, and what changed:
   0.5 to 1.4 m clear of the jet as colliding. It now checks whether the body's points
   passed through the object surface since the last check, which works on any triangle
   mesh and still catches thin parts stepped over between checks.
-- **Low-slung aircraft.** The business jet's wing and belly undersides sit 1.2 to 1.5 m
-  above the floor: at the robots' 1.2 m scanner height they are only seen edge-on, and the
-  1.3 m tall robots cannot drive under them. That is most of its missing 14 %. The 787's
-  undersides are high enough for this not to arise. A lifting mast, so a robot can lower
-  its scanner and drive under, would address it.
+- **Low-slung aircraft: one short mast.** The business jet's wing and belly undersides sit
+  1.2 to 1.5 m above the floor: at a 1.2 m scanner height they are only seen edge-on, and a
+  1.3 m tall robot cannot drive under them. Robot S5 now carries its BLK360 on a 0.6 m
+  fixed mast (0.7 m tall overall, no extra cost: a shorter extrusion). The planner gives
+  each robot its own scanner height and its own drivable map, so S5 goes under the wings
+  and scans them from below. Business jet: 85.9 to 97.6 % within 100 mm and 80.9 to
+  94.0 % within 10 mm; the 787 lost nothing (9.0 and 10.9 min in two runs, 99.7 %). A lifting mast was
+  considered and not chosen: it would cost about $2-4k and 10-20 s per height change.
+- **The crane stays at the top on the 787.** Its hoist runs at 5 m/min, so dropping from
+  18.6 m to a closer view and back costs minutes for one 30 s scan. Offering the planner
+  midway heights as well changed nothing on either aircraft: it never chose them. On the
+  smaller aircraft it does lower (to 4-6 m), where the object's top is low.
 - **Small objects end on the crane.** On both small aircraft the robots are done in 4 to
   8 minutes; the crane then spends several more improving sample spacing on the top
   surfaces, because the output spacing target is finer for a smaller object.

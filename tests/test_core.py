@@ -289,3 +289,18 @@ def test_collision_check_works_on_open_meshes(tmp_path):
     below, above = np.array([[1.0, 0.0, 0.8]]), np.array([[1.0, 0.0, 1.2]])
     assert not w.sweep_hits_object(below, below + [0.3, 0, 0])   # moving under it: clear
     assert w.sweep_hits_object(below, above)                      # passing through it: hit
+
+
+def test_short_mast_robot_scans_low_and_fits_under_more(cfg):
+    from hangarscan.config import ground_unit, hangar_stl_path
+    from hangarscan.sim.world import TruthWorld
+    from hangarscan.sim.simulator import Simulator
+    short = [u["id"] for u in cfg.system["ground_robots"]["units"] if "scanner_height_m" in u]
+    assert short, "one robot carries the short mast"
+    sim = Simulator(TruthWorld(hangar_stl_path(), None, 0.0, 12.0, seed=1), cfg, seed=1)
+    for aid in sim.agent_ids():
+        if sim.agent_kind(aid) == "ground":
+            gu = ground_unit(cfg, aid)
+            assert abs(sim.agents[aid].T_true[2, 3] - gu["scanner_height_m"]) < 1e-6
+            assert gu["body_height_m"] > gu["scanner_height_m"]
+            assert sim._body_pts(0, 0, 0, aid)[:, 2].max() == gu["body_height_m"]

@@ -129,7 +129,7 @@ groups:
         price_class: dealer
         low_usd: 25799
         high_usd: 30920
-        notes: "Perception sensors 4-8. 1.2 m above the floor on a mast; sees wing undersides, gear bays, engines and the belly from 3-10 m. 30 s per 12 mm scan."
+        notes: "Perception sensors 4-8. Four 1.2 m above the floor on a mast; one 0.6 m on a short mast, so that robot (0.7 m tall) drives under low wings and bellies. They see wing undersides, gear bays, engines and the belly from 3-10 m. 30 s per 12 mm scan."
       - item: Obstacle lidar
         make: SLAMTEC
         model: RPLIDAR S3 (40 m, 2D ToF)
@@ -144,7 +144,7 @@ groups:
         notes: "Perception sensors 9-13 (counted, though its points are not in the cloud). Safety stop: the robot halts before any obstacle within 0.15 m of its body. Class 1 laser."
       - item: Scanner mast and mounts
         make: Fabricated
-        model: 40 x 40 mm aluminium extrusion mast, 5/8" scanner adapter, lidar bracket
+        model: 40 x 40 mm aluminium extrusion mast (four 0.8 m, one 0.2 m), 5/8" scanner adapter, lidar bracket
         qty: 5
         unit_usd: 600
         source: local fabrication

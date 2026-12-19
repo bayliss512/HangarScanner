@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from hangarscan.config import Config, fiducial_layout, fixed_scanner_nominal
+from hangarscan.config import ground_unit
 from hangarscan.geometry import pose_T, perturb_T, make_T, rot_xyz, yaw_of, pose_error
 from hangarscan.sim.tls import TLSModel
 from hangarscan.sim.world import TruthWorld
@@ -93,7 +94,7 @@ class Simulator:
 
     def _ground_T(self, a: Agent) -> np.ndarray:
         x, y, yaw = a.true_xy_yaw
-        h = self.cfg.system["ground_robots"]["scanner_height_m"]
+        h = ground_unit(self.cfg, a.id)["scanner_height_m"]
         # platform tilt is compensated by the scanner's tilt sensor; residual ~0.005 deg
         return make_T(rot_xyz(*self.rng.normal(0, 0.005 * DEG, 2), yaw), [x, y, h])
 
@@ -181,7 +182,7 @@ class Simulator:
                           y + self.rng.normal(0, ps["xy_sigma_m"]),
                           z + self.rng.normal(0, ps["z_sigma_m"]), 0.0)
         x, y, yaw = a.odo_pose
-        return pose_T(x, y, self.cfg.system["ground_robots"]["scanner_height_m"], yaw)
+        return pose_T(x, y, ground_unit(self.cfg, a.id)["scanner_height_m"], yaw)
 
     def _drain(self, a: Agent, dt: float, active: bool):
         if a.kind != "ground":
@@ -235,7 +236,7 @@ class Simulator:
                 yaw += self.rng.normal(0, od["yaw_drift_deg_per_m"] * DEG * math.sqrt(step))
                 s_true = step * (1 + self.rng.normal(0, od["drift_frac"]))
                 nx, ny = x + s_true * math.cos(yaw), y + s_true * math.sin(yaw)
-                if self._blocked(nx, ny, yaw):
+                if self._blocked(nx, ny, yaw, a.id):
                     status = "blocked"
                     break
                 x, y = nx, ny
@@ -263,10 +264,11 @@ class Simulator:
         a = self.agents[agent_id]
         a.odo_pose = np.array([T_est[0, 3], T_est[1, 3], yaw_of(T_est)])
 
-    def _body_pts(self, x, y, yaw) -> np.ndarray:
+    def _body_pts(self, x, y, yaw, agent_id: str | None = None) -> np.ndarray:
         # oriented hull of platform + mast + scanner for the truth audit (platform body_m)
         L, W, H = (self.platform["body_m"][k] for k in ("length", "width", "height"))
-        H = max(H, self.cfg.system["ground_robots"]["body_height_m"])
+        gr = ground_unit(self.cfg, agent_id) if agent_id else self.cfg.system["ground_robots"]
+        H = max(H, gr["body_height_m"])
         c, s = math.cos(yaw), math.sin(yaw)
         # the wheels touch the floor by design, so the hull starts above the floor by more
         # than the obstacle stop distance (otherwise the floor would read as an obstacle)
@@ -276,13 +278,13 @@ class Simulator:
         p = np.stack([gx.ravel(), gy.ravel(), gz.ravel()], 1)
         return np.stack([x + c * p[:, 0] - s * p[:, 1], y + s * p[:, 0] + c * p[:, 1], p[:, 2]], 1)
 
-    def _blocked(self, x, y, yaw) -> bool:
-        p = self._body_pts(x, y, yaw)
+    def _blocked(self, x, y, yaw, agent_id: str | None = None) -> bool:
+        p = self._body_pts(x, y, yaw, agent_id)
         d = np.minimum(self.world.object_distance(p), self.world.hangar_distance(p))
         return bool(d.min() < self.platform["obstacle_stop"]["stop_distance_m"])
 
     def _audit_ground(self, a: Agent, t: float):
-        p = self._body_pts(*a.true_xy_yaw)
+        p = self._body_pts(*a.true_xy_yaw, a.id)
         do = self.world.object_distance(p)
         if do.min() < 0.005 or self._swept_through(a, p):
             self._collide(a, t, "object", float(do.min()))

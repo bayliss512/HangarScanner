@@ -27,7 +27,7 @@ import numpy as np
 
 import open3d as o3d
 
-from hangarscan.config import Config, commissioning_path
+from hangarscan.config import Config, commissioning_path, ground_unit
 from hangarscan.geometry import apply_T, inv_T, pose_T, yaw_of, pose_error
 from hangarscan.autonomy.hangar_map import HangarMap
 from hangarscan.autonomy.registration import register_scan, voxel_down
@@ -286,7 +286,7 @@ class Mission:
 
     # ------------------------------------------------------------------ planning
     def _plan_ground(self, aid: str, t: float, busy: dict):
-        sp = self.cfg.system["ground_robots"]
+        sp = ground_unit(self.cfg, aid)       # per robot: a short-mast robot fits under more
         grid = GroundGrid(self.occ, 0.2, sp["body_height_m"] + 0.2,
                         sp["footprint_radius_m"] + sp["clearance_m"])
         # robot-robot separation: other robots' positions and goals are blocked, and so is
@@ -442,7 +442,7 @@ class Mission:
                 self.vp.reserve(aid, plan["covered"])
                 t_arr, odo, status = self.sim.drive(aid, t, plan["path"], plan["yaw"])
                 busy[aid] = {"xy": tuple(plan["goal"][:2]), "path": plan["path"], "until": t_arr}
-                T_est = pose_T(odo[0], odo[1], self.cfg.system["ground_robots"]["scanner_height_m"], odo[2])
+                T_est = pose_T(odo[0], odo[1], ground_unit(self.cfg, aid)["scanner_height_m"], odo[2])
                 scan, prior, te = self.sim.capture(aid, t_arr, setting, roi_windows(T_est, *self.roi))
                 pending[aid] = (scan, prior)
                 heapq.heappush(heap, (te, aid))
