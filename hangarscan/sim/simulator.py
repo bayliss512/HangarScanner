@@ -54,7 +54,11 @@ class Simulator:
         ie = fs["install_error"]
         for u in fixed_scanner_nominal(cfg):
             Tn = pose_T(u["x"], u["y"], u["z"], u["yaw"])
-            Tt = perturb_T(Tn, irng, ie["xyz_m"],
+            # each bracket's install error depends only on the building and the unit's id,
+            # so installing a subset of the brackets leaves the others' errors unchanged
+            urng = np.random.default_rng([sysc["simulation"].get("installation_seed", 2026),
+                                          *u["id"].encode()])
+            Tt = perturb_T(Tn, urng, ie["xyz_m"],
                            [ie["tilt_deg"] * DEG, ie["tilt_deg"] * DEG, ie["yaw_deg"] * DEG])
             self.agents[u["id"]] = Agent(u["id"], "fixed", fs["sensor"], Tt)
         cr = sysc["crane"]

@@ -233,3 +233,18 @@ def test_ground_robot_obstacle_stop_ignores_the_floor_but_not_walls(cfg):
     d = cfg.system["ground_robots"]["units"][0]["dock"]
     assert not sim._blocked(d["x"], d["y"], 0.0)       # standing on the floor at its dock
     assert sim._blocked(-39.6, 0.0, 0.0)               # nose 0.04 m from the west wall
+
+
+def test_commissioning_file_matches_the_installed_fixed_scanners(cfg):
+    """The stored commissioning poses must describe the simulated installation (catches a
+    stale file after the fixed-scanner list or the install model changes)."""
+    import json
+    from hangarscan.config import commissioning_path, hangar_stl_path
+    from hangarscan.geometry import pose_error
+    from hangarscan.sim.world import TruthWorld
+    from hangarscan.sim.simulator import Simulator
+    sim = Simulator(TruthWorld(hangar_stl_path(), None, 0.0, 12.0, seed=1), cfg, seed=1)
+    com = json.loads(commissioning_path().read_text(encoding="utf-8"))["scanners"]
+    for u in cfg.system["fixed_scanners"]["units"]:
+        dt, _ = pose_error(np.array(com[u["id"]]["T"]), sim.agents[u["id"]].T_true)
+        assert dt < 0.005, (u["id"], dt)
