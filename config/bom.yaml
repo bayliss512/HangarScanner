@@ -1,8 +1,10 @@
 # Bill of materials (source for docs/BOM.pdf: python tools/make_bom.py).
 # Prices are list or dealer asking prices found on the date shown, in USD, ex tax and
 # shipping. "EST" marks an engineering estimate where no public price exists.
+# Each line has a price_class (list, dealer, estimate, quote) that sets its low/high range,
+# unless it gives low_usd/high_usd (per unit) from two or more real prices. See pricing_basis.
 title: Hangar Scan system - bill of materials
-subtitle: "Autonomous scanning of an unknown object in an 80 x 72 m hangar. Prices checked 2026-12-17; sources linked; EST = estimate, no public price."
+subtitle: "Autonomous scanning of an unknown object in an 80 x 72 m hangar. Prices checked 2026-12-17, USD ex tax and shipping; sources linked; EST = estimate, no public price. Ranges and exclusions are explained after the table."
 footer: Hangar Scan Challenge submission - BOM and system write-up
 groups:
   - name: Perception - fixed scanners (search, high views)
@@ -14,7 +16,10 @@ groups:
         unit_usd: 25799
         source: https://leica-geosystems.com/products/laser-scanners/scanners/leica-blk360
         source_label: Leica product page
-        price_basis: FLT Geosystems dealer price
+        price_basis: FLT Geosystems dealer price; SHI lists $30,920 with software bundle
+        price_class: dealer
+        low_usd: 25799
+        high_usd: 30920
         notes: "Perception sensors 1-8. 45 m range, 4 mm @ 10 m, 6 mm grid full dome in 75 s. Mounted on the 6 m and 12 m catwalk rails; does the t = 0 search and the high, wide views. Chosen over a further 8 RTC360s: saves $563k, and these views are long-range and get overwritten by the mobile scanners' closer, better points where those exist."
       - item: Rail-clamp cantilever bracket
         make: Kee Safety
@@ -23,8 +28,9 @@ groups:
         unit_usd: 350
         source: https://www.keesafety.com/products/kee-klamp
         source_label: Kee Klamp
-        price_basis: EST (fittings + 3 m tube)
-        notes: Clamps to the guardrail posts; 1.55 m post plus 0.7 m arm puts the scanner outside the rail line.
+        price_basis: EST (fittings + 3 m tube + drop lanyard)
+        price_class: estimate
+        notes: Clamps to the guardrail posts; 1.55 m post plus 0.7 m arm puts the scanner outside the rail line. A steel lanyard to the rail catches the scanner if a clamp slips.
       - item: Mains power for fixed scanners
         make: Leica Geosystems
         model: BLK360 G2 USB-C PD power supply + 10 m cable
@@ -32,6 +38,7 @@ groups:
         unit_usd: 120
         source: Leica dealer
         price_basis: EST
+        price_class: estimate
         notes: Permanent install; the scanners never need a battery swap.
   - name: Perception - crane-borne scanner (top views)
     items:
@@ -43,15 +50,19 @@ groups:
         source: https://shop.leica-geosystems.com/sites/default/files/2024-11/Table_pdf_RTC360_0.pdf
         source_label: Leica shop price table
         price_basis: '"starting at" list price'
+        price_class: list
         notes: "Perception sensor 9. Premium justified: 2 M pts/s and 1.9 mm @ 10 m. From the hook it sees the whole top of the object, so it produces the most points per scan of any platform. 3 mm full dome in 100 s."
       - item: Crane bridge and trolley position sensors
         make: SICK
         model: DL100-23AA2102 laser distance sensor + reflector
         qty: 2
-        unit_usd: 3400
+        unit_usd: 3790
         source: https://www.sick.com/media/pdf/0/50/250/dataSheet_DL100-23AA2102_1052698_en.pdf
         source_label: SICK datasheet
-        price_basis: Distributor price, DL100 family (GBP 3,036 / EUR 3,365)
+        price_basis: "Distributor prices, DL100 family: EUR 3,365 = $3,641; GBP 3,036 = $3,934"
+        price_class: dealer
+        low_usd: 3641
+        high_usd: 3934
         notes: "Gives the crane its own pose prior (±3 mm). Not a perception sensor for the cloud: it measures the crane, not the object."
       - item: Hoist absolute encoder
         make: Kübler
@@ -61,6 +72,7 @@ groups:
         source: https://www.kuebler.com/en/products/measurement/encoders/product-finder/absolute/multiturn
         source_label: Kübler
         price_basis: EST
+        price_class: estimate
         notes: Hook height (±5 mm through rope stretch).
       - item: Crane automation interface
         make: Siemens
@@ -70,6 +82,7 @@ groups:
         source: https://www.siemens.com/s7-1200
         source_label: Siemens
         price_basis: EST incl. I/O
+        price_class: estimate
         notes: Lets the mission computer command bridge, trolley and hoist positions; existing crane VFDs kept.
       - item: Scanner cradle and anti-rotation hook adapter
         make: Fabricated
@@ -78,7 +91,17 @@ groups:
         unit_usd: 1800
         source: local fabrication
         price_basis: EST
+        price_class: estimate
         notes: Hangs 0.9 m below the hook block. The hangar's overhead crane itself already exists ($0).
+      - item: Crane modification inspection
+        make: Crane service provider
+        model: Inspection and sign-off of the added controls and under-hook cradle
+        qty: 1
+        unit_usd: 4000
+        source: crane maintenance contractor
+        price_basis: EST (1-2 technician days plus report)
+        price_class: estimate
+        notes: The crane gains remote position commands and a permanent under-hook attachment, so its maintainer must inspect and approve the change before automated use.
   - name: Perception - ground robots (low views, under wings and fuselage)
     items:
       - item: Quadruped robot with dock
@@ -88,7 +111,10 @@ groups:
         unit_usd: 111700
         source: https://bostondynamics.com/products/spot/
         source_label: Boston Dynamics
-        price_basis: Reseller listing (RMUS)
+        price_basis: Reseller listing (RMUS); configured commercial units are quoted at $175k+
+        price_class: dealer
+        low_usd: 110000
+        high_usd: 175000
         notes: "Premium justified: walks under wings and around landing gear and stands, and steps over hoses and chocks on a real hangar floor. Self-docking for autonomy. Its built-in body cameras are used only for collision avoidance; they add no points to the cloud and are counted as one robot."
       - item: Terrestrial laser scanner (Spot)
         make: Leica Geosystems
@@ -98,6 +124,7 @@ groups:
         source: https://shop.leica-geosystems.com/sites/default/files/2024-11/Table_pdf_RTC360_0.pdf
         source_label: Leica shop price table
         price_basis: '"starting at" list price'
+        price_class: list
         notes: "Perception sensors 10-11. Close-range views carry the output quality (≈1 mm range noise at 5-10 m)."
       - item: Spot scanner integration kit
         make: Leica Geosystems
@@ -106,7 +133,10 @@ groups:
         unit_usd: 10000
         source: https://cm.leica-geosystems.com/products/laser-scanners/scanners/leica-rtc360/leica-rtc360-boston-dynamics-spot
         source_label: Leica Spot kit
-        price_basis: EST (quote only)
+        price_basis: EST (quote only; $5k-15k from Spot option pricing)
+        price_class: quote
+        low_usd: 5000
+        high_usd: 15000
         notes: The commercial product that mounts and triggers an RTC360 on Spot.
   - name: Registration and infrastructure
     items:
@@ -114,10 +144,11 @@ groups:
         make: Leica Geosystems
         model: HDS 6" scanner sticker targets, pack of 50
         qty: 8
-        unit_usd: 200
+        unit_usd: 197
         source: https://survey.crkennedy.com.au/products/152scanstick50/hds-scanner-sticker-6--target---pack-of-50--numbered-101-150-
         source_label: CR Kennedy
-        price_basis: AUD 301 per pack
+        price_basis: AUD 301 per pack = $197
+        price_class: dealer
         notes: 358 targets on walls (3 heights), catwalk rails and a 6 m roof grid.
       - item: Hanging target plates (roof grid)
         make: Fabricated
@@ -126,6 +157,7 @@ groups:
         unit_usd: 15
         source: local fabrication
         price_basis: EST
+        price_class: estimate
         notes: Downward-facing targets seen by the crane and the corner scanners.
       - item: Target network survey
         make: Survey contractor
@@ -134,6 +166,7 @@ groups:
         unit_usd: 3500
         source: local survey firm
         price_basis: EST
+        price_class: estimate
         notes: Surveyed once at installation (0.5 mm). Gives the datum every scan registers to.
       - item: Mission and processing computer
         make: Dell
@@ -143,6 +176,7 @@ groups:
         source: https://www.dell.com/en-us/shop/workstations/precision-5860-tower
         source_label: Dell
         price_basis: EST configured price
+        price_class: estimate
         notes: Runs planning, registration and fusion during the scan.
       - item: Wi-Fi 7 access points
         make: Ubiquiti
@@ -152,7 +186,61 @@ groups:
         source: https://store.ui.com/us/en/products/u7-pro
         source_label: Ubiquiti store
         price_basis: list price
+        price_class: list
         notes: Scan upload from the robots and the crane cradle.
 footnotes:
   - "Perception sensors: 11 laser scanners (limit 20). The crane's distance sensors and encoder measure the crane, not the object. Spot's body cameras are used only for obstacle avoidance."
   - "The hangar's existing overhead crane is used as a platform. The challenge's sample submission does the same."
+
+# ---------------------------------------------------------------- notes after the table
+price_classes:
+  # per-unit range applied when a line gives no low_usd/high_usd of its own
+  list:     {low: -0.10, high: 0.15, label: "Manufacturer list price: -10 % (dealer discount) to +15 % (options, regional pricing)"}
+  dealer:   {low: -0.10, high: 0.15, label: "One dealer or reseller price: -10 % to +15 %"}
+  estimate: {low: -0.30, high: 0.50, label: "Engineering estimate (EST): -30 % to +50 %"}
+  quote:    {low: -0.50, high: 0.50, label: "Quote-only product, estimated: -50 % to +50 %"}
+
+pricing_basis:
+  - "**Ranges.** Where we found two or more real prices for a line (BLK360, SICK DL100, Spot), the lowest and highest set its range. Otherwise the range comes from the line's price class, listed below. The nominal column is the price we would budget; the range is what a buyer should expect to see in quotes."
+  - "**Currency.** Prices found in other currencies use the ECB euro reference rates of 11 December 2026: USD 1.0820, GBP 0.83505 and AUD 1.6561 per euro. That gives $1.0820 per EUR, $1.2957 per GBP and $0.6533 per AUD."
+  - "**Estimates.** Lines marked EST have no public price. The source column says what the estimate is built from. Fabricated parts are priced as material plus outside fabrication, with no in-house labour."
+  - "**Used equipment.** Certified pre-owned units sell for less: about 20 % for a BLK360 (Leica CPO, EU) and about 55 % for an RTC360 (EU used-equipment dealers). The BOM prices new units with warranty."
+
+exclusions:
+  - "The overhead crane, its runway and its existing controls and safety devices. The system adds sensors, a PLC interface and a cradle to it, which are priced above."
+  - "Building works: power circuits for the 8 fixed scanners and 2 Spot docks, network cabling to the access points, and any electrician time."
+  - "Software licences for vendor point-cloud tools. Registration, fusion and planning run on our own software, so none are required."
+  - "Support contracts and spares after year one (Spot CARE, Leica CCP), spare batteries, training."
+  - "Shipping, import duties and sales tax."
+  - "Integration labour. It is estimated separately below, because it depends on who installs the system."
+
+labour:
+  rate_usd: 135
+  rate_note: "Assumed blended rate for a mix of robotics engineers and field technicians."
+  tasks:
+    - {task: "Fixed scanners: brackets, power and network on the catwalks", lo: 40, hi: 80}
+    - {task: "Target network: 358 wall and rail targets, 144 roof plates, survey support", lo: 40, hi: 80}
+    - {task: "Crane: sensors, PLC interface to the VFDs, cradle fit, test lifts with the crane maintainer", lo: 80, hi: 200}
+    - {task: "Spot: scanner kit fit, site map, docks, autonomy tuning on the real floor", lo: 80, hi: 160}
+    - {task: "Software: deploy planner, registration and fusion; tune on the real hangar", lo: 160, hi: 320}
+    - {task: "Commissioning: scanner calibration (python -m hangarscan.commission), acceptance scans", lo: 40, hi: 80}
+
+assumptions:
+  - "**Crane sway.** The simulation waits 15 s after each crane move and assumes 2 mm of residual sway. The real settle time depends on rope length and the cradle's tag line. Measure it on site; longer settling adds a few minutes per scan, not accuracy loss, because the run-time target check rejects a swinging scan."
+  - "**Crane hook load and clearance.** The cradle and RTC360 weigh about 15 kg, far below any hangar crane's rating, but the cradle hangs 0.9 m below the hook. Confirm the hook's lowest position and the clearance to the object with the crane maintainer before automated use."
+  - "**Spot battery with a scanner on board.** One 787 scan kept each Spot walking and scanning for about 30 simulated minutes. Spot is rated about 90 minutes per battery, less with a 6-7 kg payload. Measure runtime with the RTC360 kit fitted; the docks recharge between jobs."
+  - "**Spot speed and floor.** The planner uses 1.0 m/s cruise (Spot's maximum is 1.6 m/s) and assumes a clear floor apart from the object. Hoses, chocks and stands on a real hangar floor will slow it; Spot steps over small obstacles but the timings should be re-measured."
+  - "**Bracket stiffness.** The fixed scanners use poses calibrated once in the empty hangar. People walking on the catwalk can shake a bracket. The run-time target check falls back to a fresh registration when a pose moves by more than 10 mm, but a stiff bracket avoids that."
+  - "**Hangar as built.** The map is the official hangar STL. The simulation adds 15 mm of smooth difference between the building and the CAD model. A real building may differ more, which the target survey corrects but which should be checked during commissioning."
+  - "**Wi-Fi.** Scans upload over Wi-Fi 7 while the robot moves on. A full RTC360 dome is several hundred MB; check the upload time against the planner's scan cycle of about 2 minutes."
+
+safety:
+  - "**Crane.** The crane keeps its own limit switches, overload protection and pendant e-stop; the added PLC only sends position targets within soft limits (cradle at least 1 m from any sensed surface and 2 m above the floor). Hoisting is limited to 5 m/min. The crane's warning horn and beacon, if fitted, run during automated moves."
+  - "**Spot.** Spot's own stereo cameras stop it before obstacles. The planner adds 0.45 m of clearance and only routes through space it has already seen to be free. Each Spot keeps its wireless controller with motor-power cut-off."
+  - "**Lasers.** The BLK360 and RTC360 scanners are Class 1 lasers (eye-safe). The two SICK DL100 crane sensors are Class 2: they sit on the crane bridge and trolley above 19 m and point along the runway at reflectors, away from people on the floor."
+  - "**Fixed scanners.** Each bracket has a steel drop lanyard to the guardrail."
+  - "**Procedure.** Scans run with the hangar floor closed to people. The software logs every collision, and the run report lists them."
+
+data_sources:
+  - "Sensor performance (range, accuracy, scan times) comes from the Leica datasheets and user manuals. Spot speeds, footprint and runtime come from Boston Dynamics specifications. Crane speeds are typical values for a hangar crane with VFD drives."
+  - "Settle times, odometry drift, installation errors and the 15 mm as-built difference are our estimates. The simulator adds them, and the autonomy never sees them."

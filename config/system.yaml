@@ -31,7 +31,7 @@ simulation:
   hangar_as_built_wavelength_m: 12.0
 
 fixed_scanners:
-  # Leica RTC360 on rail-clamp cantilever brackets on the 12 m and 6 m catwalks.
+  # Leica BLK360 on rail-clamp cantilever brackets on the 12 m and 6 m catwalks.
   # z is the scanner origin (deck top + 1.55 m bracket height). The bracket reaches 0.6 m
   # inboard of the guardrail so the deck does not block the downward view.
   sensor: blk360
