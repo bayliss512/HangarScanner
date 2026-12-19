@@ -12,7 +12,7 @@ from hangarscan.autonomy.fusion import Accumulator, point_error, read_ply_xyz, w
 from hangarscan.autonomy.registration import match_targets, register_scan
 from hangarscan.autonomy.detect import find_object
 from hangarscan.autonomy.occupancy import Occupancy, FREE, OCC_OBJ
-from hangarscan.autonomy.paths import SpotGrid
+from hangarscan.autonomy.paths import GroundGrid
 from hangarscan.eval.score import score_cloud
 
 RNG = np.random.default_rng(42)
@@ -99,9 +99,21 @@ def test_accumulator_keeps_lowest_error_point_per_voxel():
 def test_accumulator_caps_points_keeping_the_best():
     acc = Accumulator(voxel=0.01, max_points=5)
     pts = np.arange(20)[:, None] * np.array([[0.1, 0, 0]])
-    acc.add(pts, np.arange(20, dtype=float), 0)
+    acc.add(pts, np.arange(1, 21, dtype=float), 0)
     _, err, _ = acc.result()
-    assert sorted(err.tolist()) == [0, 1, 2, 3, 4]
+    assert np.allclose(sorted(err.tolist()), [1, 2, 3, 4, 5])
+
+
+def test_accumulator_averages_a_scans_points_per_voxel():
+    # 400 noisy hits on one 10 mm voxel of a flat patch (z = 0), from one scan
+    acc = Accumulator(voxel=0.01, max_points=10)
+    xy = RNG.uniform(0.001, 0.009, (400, 2))
+    z = 0.005 + np.clip(RNG.normal(0, 0.0015, 400), -0.0045, 0.0045)
+    acc.add(np.column_stack([xy, z]), np.full(400, 0.0015), 0, reg_sigma=0.0005)
+    pts, err, _ = acc.result()
+    assert len(pts) == 1
+    assert abs(pts[0, 2] - 0.005) < 0.0004            # noise averaged out (about sigma/20)
+    assert 0.0005 <= err[0] < 0.0006                  # registration error remains
 
 
 def test_ply_round_trip(tmp_path):
@@ -148,13 +160,13 @@ def test_find_object_box_around_cluster():
     assert np.all(lo > np.array([4, -2, 0.1]) - 2 * cell) and np.all(hi < np.array([7, 1, 3.0]) + 2 * cell)
 
 
-def test_spot_path_goes_around_obstacles_and_never_through_unknown():
+def test_ground_path_goes_around_obstacles_and_never_through_unknown():
     occ = Occupancy(voxel=0.5)                                    # layer 0 is the floor slab
     occ.grid[:, :, 1:5] = FREE
     wall = occ.ijk(np.array([[0.0, -20.0, 1.0]]))[0]
     top = occ.ijk(np.array([[0.0, 20.0, 1.0]]))[0]
     occ.grid[wall[0], wall[1]:top[1] + 1, 1:5] = OCC_OBJ       # a wall across most of the floor
-    g = SpotGrid(occ, 0.6, 1.6, radius=0.6)
+    g = GroundGrid(occ, 0.6, 1.6, radius=0.6)
     a, b = g.cell([-10.0, 0.0]), g.cell([10.0, 0.0])
     dist, par = g.dijkstra(a)
     assert np.isfinite(dist[b])
@@ -166,30 +178,58 @@ def test_spot_path_goes_around_obstacles_and_never_through_unknown():
             assert g.trav[g.cell(q)], "path crosses a blocked cell"
     # unknown space is never traversable
     occ.grid[:, :, 1:5] = 0
-    assert not SpotGrid(occ, 0.6, 1.6, radius=0.6).trav.any()
+    assert not GroundGrid(occ, 0.6, 1.6, radius=0.6).trav.any()
 
 
 # ------------------------------------------------------------------ challenge constraints
-def test_perception_sensor_limit(cfg):
+def perception_sensors(cfg) -> dict[str, int]:
+    """Every perception sensor in the system, by sensor key: the laser scanners plus each
+    ground robot's obstacle lidar (counted even though its points are not in the cloud)."""
     s = cfg.system
-    n = len(s["fixed_scanners"]["units"]) + 1 + len(s["spots"]["units"])
-    assert n <= 20
+    n: dict[str, int] = {}
+    def add(k, q):
+        n[k] = n.get(k, 0) + q
+    add(s["fixed_scanners"]["sensor"], len(s["fixed_scanners"]["units"]))
+    if s["crane"].get("enabled", True):
+        add(s["crane"]["sensor"], 1)
+    g = s["ground_robots"]
+    add(g["sensor"], len(g["units"]))
+    add(cfg.platform(g["platform"])["obstacle_stop"]["sensor"], len(g["units"]))
+    return n
+
+
+def test_perception_sensor_limit(cfg):
+    assert sum(perception_sensors(cfg).values()) <= 20
 
 
 def test_every_platform_uses_a_specified_real_sensor(cfg):
-    s = cfg.system
-    for k in ("fixed_scanners", "crane", "spots"):
-        spec = cfg.sensor(s[k]["sensor"])
-        assert spec.get("make") or spec.get("manufacturer") or spec.get("name"), k
+    for k in perception_sensors(cfg):
+        spec = cfg.sensor(k)
+        assert spec.get("make") and spec.get("datasheet", "").startswith("http"), k
+    plat = cfg.platform(cfg.system["ground_robots"]["platform"])
+    assert plat.get("make") and plat["battery"]["life_h"] > 0 and plat["battery"]["charge_h"] > 0
 
 
-def test_bom_lists_every_scanner(cfg):
+def test_bom_lists_every_sensor(cfg):
     import yaml
     from hangarscan.config import CONFIG_DIR
     bom = yaml.safe_load((CONFIG_DIR / "bom.yaml").read_text(encoding="utf-8"))
     items = [it for g in bom["groups"] for it in g["items"]]
-    qty = {m: sum(it["qty"] for it in items if m in it.get("model", "")) for m in ("BLK360", "RTC360")}
-    s = cfg.system
-    assert qty["BLK360"] >= len(s["fixed_scanners"]["units"])
-    assert qty["RTC360"] >= 1 + len(s["spots"]["units"])
+    for key, need in perception_sensors(cfg).items():
+        model = cfg.sensor(key)["model"].split()[0]          # e.g. "BLK360", "RPLIDAR"
+        have = sum(it["qty"] for it in items if model in it.get("model", ""))
+        assert have >= need, (key, have, need)
+    plat = cfg.platform(cfg.system["ground_robots"]["platform"])
+    have = sum(it["qty"] for it in items if plat["model"].split(" (")[0] in it.get("model", ""))
+    assert have >= len(cfg.system["ground_robots"]["units"])
     assert all(it["unit_usd"] > 0 for it in items)
+
+
+def test_ground_robot_obstacle_stop_ignores_the_floor_but_not_walls(cfg):
+    from hangarscan.config import hangar_stl_path
+    from hangarscan.sim.world import TruthWorld
+    from hangarscan.sim.simulator import Simulator
+    sim = Simulator(TruthWorld(hangar_stl_path(), None, 0.0, 12.0, seed=1), cfg, seed=1)
+    d = cfg.system["ground_robots"]["units"][0]["dock"]
+    assert not sim._blocked(d["x"], d["y"], 0.0)       # standing on the floor at its dock
+    assert sim._blocked(-39.6, 0.0, 0.0)               # nose 0.04 m from the west wall

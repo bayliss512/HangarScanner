@@ -1,7 +1,8 @@
 """Configuration loading and the shared hangar layout (fiducials, nominal installs)."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -28,13 +29,27 @@ def load_yaml(name: str) -> dict:
 class Config:
     system: dict
     sensors: dict
+    platforms: dict = field(default_factory=dict)
 
     @classmethod
     def load(cls) -> "Config":
-        return cls(load_yaml("system.yaml"), load_yaml("sensors.yaml")["sensors"])
+        """config/system.yaml and config/sensors.yaml; HANGARSCAN_SYSTEM / HANGARSCAN_SENSORS
+        point at other files (design studies)."""
+        def read(env: str, name: str) -> dict:
+            p = os.environ.get(env)
+            if not p:
+                return load_yaml(name)
+            with open(p, "r", encoding="utf-8") as f:
+                return yaml.safe_load(f)
+        sens = read("HANGARSCAN_SENSORS", "sensors.yaml")
+        return cls(read("HANGARSCAN_SYSTEM", "system.yaml"), sens["sensors"], sens.get("platforms", {}))
 
     def sensor(self, key: str) -> dict:
         return self.sensors[key]
+
+    def platform(self, key: str) -> dict:
+        """Robot platform spec (speed, battery, body size, obstacle stop) from sensors.yaml."""
+        return self.platforms[key]
 
 
 def hangar_stl_path() -> Path:

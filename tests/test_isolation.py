@@ -18,8 +18,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 AUTONOMY = ROOT / "hangarscan" / "autonomy"
-ALLOWED_SIM_API = {"agent_ids", "agent_kind", "odometry", "battery", "capture", "spot_walk",
-                   "spot_relocalise", "crane_move", "fiducial_map", "log_event"}
+ALLOWED_SIM_API = {"agent_ids", "agent_kind", "odometry", "battery", "capture", "drive",
+                   "relocalise", "crane_move", "fiducial_map", "log_event"}
 
 
 def _modules():

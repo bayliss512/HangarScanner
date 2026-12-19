@@ -4,7 +4,7 @@ import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import * as models from "./models.js";
 
 const $ = (id) => document.getElementById(id);
-const PALETTE = { fixed: 0x2f6fb0, crane: 0xe08a00, spot: 0x2e9d57 };
+const PALETTE = { fixed: 0x2f6fb0, crane: 0xe08a00, ground: 0x2e9d57 };
 const AGENT_COLORS = {};
 const SENSOR_NAMES = { rtc360: "Leica RTC360", blk360: "Leica BLK360" };
 const fmtT = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60), r = Math.floor(s % 60); return `${m}:${String(r).padStart(2, "0")}`; };
@@ -133,14 +133,14 @@ function buildRobots() {
   layers.robots.clear(); layers.paths.clear(); robots = {};
   let ci = 0;
   const shades = { fixed: [0x2f6fb0, 0x3d82c4, 0x5094d1, 0x1f5a96, 0x6aa6dc, 0x2a6aa8, 0x4f8fd0, 0x7bb3e6],
-    crane: [0xe08a00], spot: [0x2e9d57, 0x7a3fb0] };
-  const count = { fixed: 0, crane: 0, spot: 0 };
+    crane: [0xe08a00], ground: [0x2e9d57, 0x7a3fb0, 0xc0392b, 0x16a3a3, 0x8e6b23, 0xd35fa0] };
+  const count = { fixed: 0, crane: 0, ground: 0 };
   for (const [id, a] of Object.entries(data.agents)) {
     const k0 = a.keyframes[0];
     let m;
     if (a.kind === "fixed") m = models.fixedScanner(k0.z, k0.z > 10 ? 12 : 6, a.sensor);
-    else if (a.kind === "crane") m = models.crane();
-    else m = models.spotProcedural();
+    else if (a.kind === "crane") m = models.crane(70, 20.9, a.sensor);
+    else m = models.rangerMini(k0.z, a.sensor);
     layers.robots.add(m);
     AGENT_COLORS[id] = shades[a.kind][count[a.kind]++ % shades[a.kind].length];
     robots[id] = { model: m, kind: a.kind, kf: a.keyframes };
@@ -155,7 +155,7 @@ function buildRobots() {
 
 function renderLegend() {
   $("legend").innerHTML = Object.entries(data.agents).map(([id, a]) =>
-    `<div><i style="background:#${AGENT_COLORS[id].toString(16).padStart(6, "0")}"></i>${id} · ${a.kind === "fixed" ? "fixed" : a.kind === "crane" ? "crane +" : "Spot +"} ${SENSOR_NAMES[a.sensor] || a.sensor}</div>`).join("");
+    `<div><i style="background:#${AGENT_COLORS[id].toString(16).padStart(6, "0")}"></i>${id} · ${a.kind === "fixed" ? "fixed" : a.kind === "crane" ? "crane +" : "Ranger Mini +"} ${SENSOR_NAMES[a.sensor] || a.sensor}</div>`).join("");
 }
 
 function kfAt(kf, time) {
@@ -179,14 +179,13 @@ function updateRobots(time) {
       models.setCrane(r.model, lerp(a.bx ?? x, b.bx ?? x, u), lerp(a.ty ?? y, b.ty ?? y, u), z);
     } else {
       r.model.position.set(x, y, 0); r.model.rotation.z = yaw;
-      const walking = a.state === "walking" && b.state === "walking";
       r.dist = (r.dist ?? 0);
       const d = Math.hypot(x - (r.lx ?? x), y - (r.ly ?? y)); r.dist += d; r.lx = x; r.ly = y;
-      models.animateSpot(r.model, walking, r.dist);
+      models.animateRanger(r.model, r.dist);
     }
     if (r.path && $("L-paths").checked) {
-      const pts = r.kf.filter((k) => k.t <= time).map((k) => new THREE.Vector3(k.x, k.y, r.kind === "spot" ? 0.05 : k.z + 0.3));
-      pts.push(new THREE.Vector3(x, y, r.kind === "spot" ? 0.05 : z + 0.3));
+      const pts = r.kf.filter((k) => k.t <= time).map((k) => new THREE.Vector3(k.x, k.y, r.kind === "ground" ? 0.05 : k.z + 0.3));
+      pts.push(new THREE.Vector3(x, y, r.kind === "ground" ? 0.05 : z + 0.3));
       r.path.geometry.setFromPoints(pts);
     }
   }

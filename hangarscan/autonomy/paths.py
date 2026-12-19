@@ -1,6 +1,6 @@
 """Motion planning on the sensed world model.
 
-Spot: a 2-D traversability grid from the occupancy columns between 0.2 m and the top of
+Ground robots: a 2-D traversability grid from the occupancy columns between 0.2 m and the top of
 the scanner. A cell is blocked if any sensed geometry is in its column (inflated by the
 robot radius plus clearance) or if its column has not been seen to be free. Dijkstra from
 the robot gives travel distance to every reachable cell, and the path to the chosen one.
@@ -27,7 +27,7 @@ def _disk(r_cells: int) -> np.ndarray:
     return (X * X + Y * Y) <= r_cells * r_cells
 
 
-class SpotGrid:
+class GroundGrid:
     def __init__(self, occ: Occupancy, z_lo: float, z_hi: float, radius: float,
                  free_frac: float = 0.5):
         v = occ.v

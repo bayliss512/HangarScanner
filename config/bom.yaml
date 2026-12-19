@@ -12,7 +12,7 @@ groups:
       - item: Fixed terrestrial laser scanner
         make: Leica Geosystems
         model: BLK360 (2nd gen)
-        qty: 8
+        qty: 2
         unit_usd: 25799
         source: https://leica-geosystems.com/products/laser-scanners/scanners/leica-blk360
         source_label: Leica product page
@@ -20,11 +20,11 @@ groups:
         price_class: dealer
         low_usd: 25799
         high_usd: 30920
-        notes: "Perception sensors 1-8. 45 m range, 4 mm @ 10 m, 6 mm grid full dome in 75 s. Mounted on the 6 m and 12 m catwalk rails; does the t = 0 search and the high, wide views. Chosen over a further 8 RTC360s: saves $563k, and these views are long-range and get overwritten by the mobile scanners' closer, better points where those exist."
+        notes: "Perception sensors 1-2. 45 m range, 4 mm @ 10 m, 12 mm grid full dome in 30 s. At opposite corners of the 12 m catwalk; they find the object at t = 0 and add the high, wide views while the robots work below."
       - item: Rail-clamp cantilever bracket
         make: Kee Safety
         model: Kee Klamp 48.3 mm tube fittings + galvanised tube (fabricated)
-        qty: 8
+        qty: 2
         unit_usd: 350
         source: https://www.keesafety.com/products/kee-klamp
         source_label: Kee Klamp
@@ -34,7 +34,7 @@ groups:
       - item: Mains power for fixed scanners
         make: Leica Geosystems
         model: BLK360 G2 USB-C PD power supply + 10 m cable
-        qty: 8
+        qty: 2
         unit_usd: 120
         source: Leica dealer
         price_basis: EST
@@ -44,14 +44,16 @@ groups:
     items:
       - item: Terrestrial laser scanner (crane)
         make: Leica Geosystems
-        model: RTC360
+        model: BLK360 (2nd gen)
         qty: 1
-        unit_usd: 96151.65
-        source: https://shop.leica-geosystems.com/sites/default/files/2024-11/Table_pdf_RTC360_0.pdf
-        source_label: Leica shop price table
-        price_basis: '"starting at" list price'
-        price_class: list
-        notes: "Perception sensor 9. Premium justified: 2 M pts/s and 1.9 mm @ 10 m. From the hook it sees the whole top of the object, so it produces the most points per scan of any platform. 3 mm full dome in 100 s."
+        unit_usd: 25799
+        source: https://leica-geosystems.com/products/laser-scanners/scanners/leica-blk360
+        source_label: Leica product page
+        price_basis: FLT Geosystems dealer price; SHI lists $30,920 with software bundle
+        price_class: dealer
+        low_usd: 25799
+        high_usd: 30920
+        notes: "Perception sensor 3. Hangs from the hangar's own crane, so it reaches any point above the object for the top surfaces the catwalk scanners see at a grazing angle. A BLK360 rather than an RTC360 saves $70k; from 4-8 m above the top surfaces its points are as good as the robots' points from below."
       - item: Crane bridge and trolley position sensors
         make: SICK
         model: DL100-23AA2102 laser distance sensor + reflector
@@ -104,40 +106,61 @@ groups:
         notes: The crane gains remote position commands and a permanent under-hook attachment, so its maintainer must inspect and approve the change before automated use.
   - name: Perception - ground robots (low views, under wings and fuselage)
     items:
-      - item: Quadruped robot with dock
-        make: Boston Dynamics
-        model: Spot Enterprise + Spot Dock
-        qty: 2
-        unit_usd: 111700
-        source: https://bostondynamics.com/products/spot/
-        source_label: Boston Dynamics
-        price_basis: Reseller listing (RMUS); configured commercial units are quoted at $175k+
+      - item: Omnidirectional wheeled robot
+        make: AgileX Robotics
+        model: Ranger Mini 3.0
+        qty: 5
+        unit_usd: 14995
+        source: https://global.agilex.ai/products/ranger-mini-3
+        source_label: AgileX product page
+        price_basis: "Dealer prices: $10,900 (InDro Robotics), $14,995 (Aurora iTechnology), $17,500 (Robots Bharat)"
         price_class: dealer
-        low_usd: 110000
-        high_usd: 175000
-        notes: "Premium justified: walks under wings and around landing gear and stands, and steps over hoses and chocks on a real hangar floor. Self-docking for autonomy. Its built-in body cameras are used only for collision avoidance; they add no points to the cloud and are counted as one robot."
-      - item: Terrestrial laser scanner (Spot)
+        low_usd: 10900
+        high_usd: 17500
+        notes: "2 m/s, 120 kg payload, four-wheel independent steering (turns on the spot, drives sideways), 3 h per battery at full load and 1.5 h recharge. A hangar floor is flat concrete, so wheels beat legs here: the planner drives it at 1.8 m/s between stations, against 1.0 m/s for a Spot, for about one seventh of a Spot with dock ($111,700)."
+      - item: Terrestrial laser scanner (ground robot)
         make: Leica Geosystems
-        model: RTC360
-        qty: 2
-        unit_usd: 96151.65
-        source: https://shop.leica-geosystems.com/sites/default/files/2024-11/Table_pdf_RTC360_0.pdf
-        source_label: Leica shop price table
-        price_basis: '"starting at" list price'
-        price_class: list
-        notes: "Perception sensors 10-11. Close-range views carry the output quality (≈1 mm range noise at 5-10 m)."
-      - item: Spot scanner integration kit
-        make: Leica Geosystems
-        model: RTC360 for Boston Dynamics Spot kit (mount, cabling, UAX Connect)
-        qty: 2
-        unit_usd: 10000
-        source: https://cm.leica-geosystems.com/products/laser-scanners/scanners/leica-rtc360/leica-rtc360-boston-dynamics-spot
-        source_label: Leica Spot kit
-        price_basis: EST (quote only; $5k-15k from Spot option pricing)
+        model: BLK360 (2nd gen)
+        qty: 5
+        unit_usd: 25799
+        source: https://leica-geosystems.com/products/laser-scanners/scanners/leica-blk360
+        source_label: Leica product page
+        price_basis: FLT Geosystems dealer price; SHI lists $30,920 with software bundle
+        price_class: dealer
+        low_usd: 25799
+        high_usd: 30920
+        notes: "Perception sensors 4-8. 1.2 m above the floor on a mast; sees wing undersides, gear bays, engines and the belly from 3-10 m. 30 s per 12 mm scan."
+      - item: Obstacle lidar
+        make: SLAMTEC
+        model: RPLIDAR S3 (40 m, 2D ToF)
+        qty: 5
+        unit_usd: 549
+        source: https://www.slamtec.com/en/s3/spec
+        source_label: SLAMTEC datasheet
+        price_basis: "DFRobot $549; Newegg $899"
+        price_class: dealer
+        low_usd: 549
+        high_usd: 899
+        notes: "Perception sensors 9-13 (counted, though its points are not in the cloud). Safety stop: the robot halts before any obstacle within 0.15 m of its body. Class 1 laser."
+      - item: Scanner mast and mounts
+        make: Fabricated
+        model: 40 x 40 mm aluminium extrusion mast, 5/8" scanner adapter, lidar bracket
+        qty: 5
+        unit_usd: 600
+        source: local fabrication
+        price_basis: EST (extrusion, plates, fasteners, outside machining)
+        price_class: estimate
+        notes: Bolts to the Ranger Mini top plate; scanner origin 1.2 m above the floor.
+      - item: Charging dock
+        make: AgileX Robotics
+        model: Docking station for Ranger Mini 3.0
+        qty: 5
+        unit_usd: 2500
+        source: https://www.mybotshop.de/AgileX-Docking-Station-Ranger-Mini30_1
+        source_label: MyBotShop listing
+        price_basis: EST (listed, price on request)
         price_class: quote
-        low_usd: 5000
-        high_usd: 15000
-        notes: The commercial product that mounts and triggers an RTC360 on Spot.
+        notes: Robots park and charge between jobs, so each run starts unattended from the docks along the hangar walls.
   - name: Registration and infrastructure
     items:
       - item: Black-and-white registration targets
@@ -189,7 +212,7 @@ groups:
         price_class: list
         notes: Scan upload from the robots and the crane cradle.
 footnotes:
-  - "Perception sensors: 11 laser scanners (limit 20). The crane's distance sensors and encoder measure the crane, not the object. Spot's body cameras are used only for obstacle avoidance."
+  - "Perception sensors: 13 of 20 (8 laser scanners and 5 obstacle lidars). The crane's distance sensors and encoder measure the crane, not the object."
   - "The hangar's existing overhead crane is used as a platform. The challenge's sample submission does the same."
 
 # ---------------------------------------------------------------- notes after the table
@@ -201,16 +224,16 @@ price_classes:
   quote:    {low: -0.50, high: 0.50, label: "Quote-only product, estimated: -50 % to +50 %"}
 
 pricing_basis:
-  - "**Ranges.** Where we found two or more real prices for a line (BLK360, SICK DL100, Spot), the lowest and highest set its range. Otherwise the range comes from the line's price class, listed below. The nominal column is the price we would budget; the range is what a buyer should expect to see in quotes."
+  - "**Ranges.** Where we found two or more real prices for a line (BLK360, Ranger Mini, RPLIDAR S3, SICK DL100), the lowest and highest set its range. Otherwise the range comes from the line's price class, listed below. The nominal column is the price we would budget; the range is what a buyer should expect to see in quotes."
   - "**Currency.** Prices found in other currencies use the ECB euro reference rates of 11 December 2026: USD 1.0820, GBP 0.83505 and AUD 1.6561 per euro. That gives $1.0820 per EUR, $1.2957 per GBP and $0.6533 per AUD."
   - "**Estimates.** Lines marked EST have no public price. The source column says what the estimate is built from. Fabricated parts are priced as material plus outside fabrication, with no in-house labour."
-  - "**Used equipment.** Certified pre-owned units sell for less: about 20 % for a BLK360 (Leica CPO, EU) and about 55 % for an RTC360 (EU used-equipment dealers). The BOM prices new units with warranty."
+  - "**Used equipment.** Certified pre-owned units sell for less: about 20 % for a BLK360 (Leica CPO, EU). The BOM prices new units with warranty."
 
 exclusions:
   - "The overhead crane, its runway and its existing controls and safety devices. The system adds sensors, a PLC interface and a cradle to it, which are priced above."
-  - "Building works: power circuits for the 8 fixed scanners and 2 Spot docks, network cabling to the access points, and any electrician time."
+  - "Building works: power circuits for the 2 fixed scanners and 5 robot docks, network cabling to the access points, and any electrician time."
   - "Software licences for vendor point-cloud tools. Registration, fusion and planning run on our own software, so none are required."
-  - "Support contracts and spares after year one (Spot CARE, Leica CCP), spare batteries, training."
+  - "Support contracts and spares after year one (AgileX warranty extension, Leica CCP), spare batteries, training."
   - "Shipping, import duties and sales tax."
   - "Integration labour. It is estimated separately below, because it depends on who installs the system."
 
@@ -218,29 +241,29 @@ labour:
   rate_usd: 135
   rate_note: "Assumed blended rate for a mix of robotics engineers and field technicians."
   tasks:
-    - {task: "Fixed scanners: brackets, power and network on the catwalks", lo: 40, hi: 80}
+    - {task: "Fixed scanners: 2 brackets, power and network on the catwalk", lo: 12, hi: 24}
     - {task: "Target network: 358 wall and rail targets, 144 roof plates, survey support", lo: 40, hi: 80}
     - {task: "Crane: sensors, PLC interface to the VFDs, cradle fit, test lifts with the crane maintainer", lo: 80, hi: 200}
-    - {task: "Spot: scanner kit fit, site map, docks, autonomy tuning on the real floor", lo: 80, hi: 160}
+    - {task: "Ground robots (5): mast and scanner fit, lidar wiring, site map, docks, autonomy tuning on the real floor", lo: 100, hi: 200}
     - {task: "Software: deploy planner, registration and fusion; tune on the real hangar", lo: 160, hi: 320}
     - {task: "Commissioning: scanner calibration (python -m hangarscan.commission), acceptance scans", lo: 40, hi: 80}
 
 assumptions:
   - "**Crane sway.** The simulation waits 15 s after each crane move and assumes 2 mm of residual sway. The real settle time depends on rope length and the cradle's tag line. Measure it on site; longer settling adds a few minutes per scan, not accuracy loss, because the run-time target check rejects a swinging scan."
-  - "**Crane hook load and clearance.** The cradle and RTC360 weigh about 15 kg, far below any hangar crane's rating, but the cradle hangs 0.9 m below the hook. Confirm the hook's lowest position and the clearance to the object with the crane maintainer before automated use."
-  - "**Spot battery with a scanner on board.** One 787 scan kept each Spot walking and scanning for about 30 simulated minutes. Spot is rated about 90 minutes per battery, less with a 6-7 kg payload. Measure runtime with the RTC360 kit fitted; the docks recharge between jobs."
-  - "**Spot speed and floor.** The planner uses 1.0 m/s cruise (Spot's maximum is 1.6 m/s) and assumes a clear floor apart from the object. Hoses, chocks and stands on a real hangar floor will slow it; Spot steps over small obstacles but the timings should be re-measured."
+  - "**Crane hook load and clearance.** The cradle and BLK360 weigh about 10 kg, far below any hangar crane's rating, but the cradle hangs 0.9 m below the hook. Confirm the hook's lowest position and the clearance to the object with the crane maintainer before automated use."
+  - "**Robot battery.** One 787 scan used under 3 % of each Ranger Mini's battery: 8.5 minutes, about 180-250 m of driving and 10-11 scans per robot. The base is rated 3 h at its full 120 kg load; mast, scanner and lidar add about 10 kg. Battery life is not a constraint for one job; the docks recharge between jobs."
+  - "**Robot speed and floor.** The planner uses 1.8 m/s cruise (the Ranger Mini's maximum is 2.0 m/s) and assumes a clear, flat concrete floor apart from the object. A wheeled base cannot step over hoses, chocks or cables: those must be cleared or added to the map, and the timings re-measured on the real floor."
   - "**Bracket stiffness.** The fixed scanners use poses calibrated once in the empty hangar. People walking on the catwalk can shake a bracket. The run-time target check falls back to a fresh registration when a pose moves by more than 10 mm, but a stiff bracket avoids that."
   - "**Hangar as built.** The map is the official hangar STL. The simulation adds 15 mm of smooth difference between the building and the CAD model. A real building may differ more, which the target survey corrects but which should be checked during commissioning."
-  - "**Wi-Fi.** Scans upload over Wi-Fi 7 while the robot moves on. A full RTC360 dome is several hundred MB; check the upload time against the planner's scan cycle of about 2 minutes."
+  - "**Wi-Fi.** Scans upload over Wi-Fi 7 while the robot moves on. Check the upload time of a full BLK360 dome against the robots' scan cycle of about 45-60 s."
 
 safety:
   - "**Crane.** The crane keeps its own limit switches, overload protection and pendant e-stop; the added PLC only sends position targets within soft limits (cradle at least 1 m from any sensed surface and 2 m above the floor). Hoisting is limited to 5 m/min. The crane's warning horn and beacon, if fitted, run during automated moves."
-  - "**Spot.** Spot's own stereo cameras stop it before obstacles. The planner adds 0.45 m of clearance and only routes through space it has already seen to be free. Each Spot keeps its wireless controller with motor-power cut-off."
-  - "**Lasers.** The BLK360 and RTC360 scanners are Class 1 lasers (eye-safe). The two SICK DL100 crane sensors are Class 2: they sit on the crane bridge and trolley above 19 m and point along the runway at reflectors, away from people on the floor."
+  - "**Ground robots.** Each robot's RPLIDAR S3 stops it before any obstacle within 0.15 m of its body. The planner adds 0.4 m of clearance, only routes through space it has already seen to be free, and keeps 2 m away from the other robots and their planned routes. Each Ranger Mini keeps its handheld remote with emergency stop."
+  - "**Lasers.** The BLK360 scanners and RPLIDAR S3 obstacle lidars are Class 1 lasers (eye-safe). The two SICK DL100 crane sensors are Class 2: they sit on the crane bridge and trolley above 19 m and point along the runway at reflectors, away from people on the floor."
   - "**Fixed scanners.** Each bracket has a steel drop lanyard to the guardrail."
   - "**Procedure.** Scans run with the hangar floor closed to people. The software logs every collision, and the run report lists them."
 
 data_sources:
-  - "Sensor performance (range, accuracy, scan times) comes from the Leica datasheets and user manuals. Spot speeds, footprint and runtime come from Boston Dynamics specifications. Crane speeds are typical values for a hangar crane with VFD drives."
+  - "Sensor performance (range, accuracy, scan times) comes from the Leica datasheets and user manuals. Robot speed, size, payload and battery life come from the AgileX Ranger Mini 3.0 specifications; obstacle lidar figures from the SLAMTEC RPLIDAR S3 datasheet. Crane speeds are typical values for a hangar crane with VFD drives."
   - "Settle times, odometry drift, installation errors and the 15 mm as-built difference are our estimates. The simulator adds them, and the autonomy never sees them."

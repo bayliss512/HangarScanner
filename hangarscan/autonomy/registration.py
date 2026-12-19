@@ -3,7 +3,7 @@
 Every scan is registered into the one hangar frame in three steps:
   1. Coarse-to-fine point-to-plane ICP of the scan's sparse full-dome points against the
      hangar map, starting from the platform's own pose estimate (fixed-install nominal,
-     crane position sensors, or Spot odometry). Points on the unknown object are outliers
+     crane position sensors, or ground-robot wheel odometry). Points on the unknown object are outliers
      to this step and are rejected by the shrinking correspondence distance.
   2. Target registration: the detected black-and-white targets are matched to the
      surveyed target map by nearest neighbour under the ICP pose (with a shrinking gate),
@@ -12,7 +12,7 @@ Every scan is registered into the one hangar frame in three steps:
      fallback), and a final small ICP check whose correction is accepted only when it is
      consistent with the target residuals.
 Because each scan is registered to the same surveyed datum, scans from the fixed
-scanners, the crane and the Spots share one frame without drift between platforms.
+scanners, the crane and the ground robots share one frame without drift between platforms.
 """
 from __future__ import annotations
 
@@ -65,9 +65,9 @@ def match_targets(obs_s: np.ndarray, T: np.ndarray, fid: np.ndarray, gate: float
 
 
 SCHEDULES = {
-    # prior good to a few cm (fixed installs, Spot after relocalisation)
+    # prior good to a few cm (fixed installs, ground robot after relocalisation)
     "tight": ((0.2, 0.3), (0.1, 0.12), (0.1, 0.06)),
-    # prior good to ~1 m / a few degrees (crane yaw, Spot after a long walk)
+    # prior good to ~1 m / a few degrees (crane yaw, ground robot after a long drive)
     "loose": ((0.4, 1.5), (0.2, 0.5), (0.1, 0.15), (0.1, 0.06)),
 }
 
@@ -75,10 +75,24 @@ SCHEDULES = {
 def register_scan(dome: np.ndarray, targets_s: np.ndarray, prior: np.ndarray,
                   hmap: HangarMap, fid_map: np.ndarray, prior_quality: str = "loose") -> RegResult:
     T_icp, fitness, rmse = icp_to_map(dome, prior, hmap, SCHEDULES[prior_quality])
-    T = T_icp
-    n_t, rms = 0, float("nan")
-    method = "icp-map"
-    for gate in (0.25, 0.08, 0.03):
+    # Target matching starts from the map-ICP pose and, independently, from the platform's
+    # own estimate (odometry, crane sensors). ICP can lock onto a wrong but self-consistent
+    # fit (e.g. shifted by a catwalk-post spacing) when the object hides much of the
+    # building; the start that matches more surveyed targets wins.
+    best = (T_icp, 0, float("nan"), "icp-map")
+    for T0, gates in ((T_icp, (0.25, 0.08, 0.03)), (prior, (0.5, 0.25, 0.08, 0.03))):
+        T, n_t, rms = fit_targets(targets_s, T0, fid_map, gates)
+        if n_t > best[1]:
+            best = (T, n_t, rms, "targets")
+    T, n_t, rms, method = best
+    return RegResult(T, n_t, rms, float(fitness), float(rmse) * 1000, method)
+
+
+def fit_targets(targets_s: np.ndarray, T0: np.ndarray, fid_map: np.ndarray, gates) -> tuple:
+    """Shrinking-gate target association + weighted Umeyama fit. Returns (T, n, rms_mm);
+    n = 0 when fewer than 4 well-spread targets match."""
+    T, n_t, rms = T0, 0, float("nan")
+    for gate in gates:
         i, j = match_targets(targets_s, T, fid_map, gate)
         if len(i) < 4:
             break
@@ -91,5 +105,4 @@ def register_scan(dome: np.ndarray, targets_s: np.ndarray, prior: np.ndarray,
         n_t = len(i)
         res = np.linalg.norm(apply_T(T, targets_s[i]) - fid_map[j], axis=1)
         rms = float(np.sqrt(np.mean(res ** 2))) * 1000
-        method = "targets"
-    return RegResult(T, n_t, rms, float(fitness), float(rmse) * 1000, method)
+    return (T, n_t, rms) if n_t else (T0, 0, float("nan"))

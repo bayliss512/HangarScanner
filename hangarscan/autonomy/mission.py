@@ -1,16 +1,16 @@
 """Autonomous mission: search, detect, plan, scan, register, merge.
 
-This module talks to the world only through the Simulator API (capture, spot_walk,
+This module talks to the world only through the Simulator API (capture, drive,
 crane_move, battery, fiducial_map). It never opens the object STL; the only geometry file
 it reads is the hangar map.
 
 Timeline
-  t = 0      every scanner (8 fixed, crane, 2 Spots at their docks) takes a low-resolution
+  t = 0      every scanner (fixed, crane, ground robots at their docks) takes a low-resolution
              full-dome search scan at the same time.
   search end all search scans are registered to the surveyed target datum; points the
              hangar map does not explain are clustered into the object's region of interest.
   then       the fixed scanners take one high-resolution scan of the region of interest.
-             The crane and the Spots run an event loop: when a robot finishes a scan, the
+             The crane and the ground robots run an event loop: when a robot finishes a scan, the
              scan is registered and merged, the world model is updated, and that robot
              picks its next station by expected gain per second. Robots stop when no
              station adds enough; the last scan's end time is the time to full scan.
@@ -36,7 +36,7 @@ from hangarscan.autonomy.occupancy import Occupancy
 from hangarscan.autonomy.detect import object_points, find_object
 from hangarscan.autonomy.fusion import Accumulator, point_error
 from hangarscan.autonomy.nbv import ViewPlanner
-from hangarscan.autonomy.paths import SpotGrid, CraneModel
+from hangarscan.autonomy.paths import GroundGrid, CraneModel
 
 
 def roi_windows(T_est: np.ndarray, lo: np.ndarray, hi: np.ndarray, pad: float = 0.03):
@@ -81,7 +81,7 @@ class Mission:
         self.occ = Occupancy(self.rc["occupancy_voxel_m"], self.hmap)
         self.acc = Accumulator(self.rc["output_voxel_m"], self.rc["max_output_points"])
         self.spec = cfg.sensor("rtc360")
-        sec = {"fixed": "fixed_scanners", "crane": "crane", "spot": "spots"}
+        sec = {"fixed": "fixed_scanners", "crane": "crane", "ground": "ground_robots"}
         self.specs = {aid: cfg.sensor(cfg.system[sec[sim.agent_kind(aid)]]["sensor"])
                       for aid in sim.agent_ids()}
         self.vp = ViewPlanner(self.occ, self.hmap, goal_spacing=self.rc["output_voxel_m"] * 1.2,
@@ -113,11 +113,16 @@ class Mission:
         return self.specs[aid]
 
     def _plateau(self, t: float, d0: float) -> bool:
-        """Fleet-level stop: the whole team reduced the quality deficit by less than
-        plateau_fraction of its starting value over the last plateau_window_s."""
+        """Fleet-level stop: the unexplored frontier is (nearly) gone and the whole team
+        reduced the quality deficit by less than plateau_fraction of its starting value
+        over the last plateau_window_s. (Early on, exploring finds new surface and the
+        deficit grows, which must not read as a plateau.)"""
         w, f = self.rc.get("plateau_window_s", 300.0), self.rc.get("plateau_fraction", 0.04)
         tl = [e for e in self.timeline if e["t"] <= t]
         if not tl or tl[-1]["t"] - tl[0]["t"] < w:
+            return False
+        fpeak = max(e.get("frontier", 0) for e in tl)
+        if tl[-1].get("frontier", 0) > self.rc.get("plateau_frontier_fraction", 0.02) * fpeak:
             return False
         past = [e for e in tl if e["t"] <= tl[-1]["t"] - w]
         if not past:
@@ -217,11 +222,11 @@ class Mission:
             if refine and refine.get("accepted"):
                 reg_sig = max(refine["rms_mm"] / 1e3 / 3, 0.0008)
             perr = point_error(rng_, cosi, self._spec(aid), reg_sig)
-            self.acc.add(obj, perr, sid)
-            self.ref_acc.add(obj, perr, sid)
+            self.acc.add(obj, perr, sid, reg_sig)
+            self.ref_acc.add(obj, perr, sid, reg_sig)
         kind = self.sim.agent_kind(aid)
-        if kind == "spot":
-            self.sim.spot_relocalise(aid, T)
+        if kind == "ground":
+            self.sim.relocalise(aid, T)
         self.scans.append({"id": sid, "agent": aid, "kind": kind, "t_start": t_end - scan.duration_s,
                            "t_end": t_end, "setting": scan.setting, "key": key,
                            "pose": [float(v) for v in (*T[:3, 3], yaw_of(T))],
@@ -280,17 +285,31 @@ class Mission:
             self.vp.set_roi(*self.roi)
 
     # ------------------------------------------------------------------ planning
-    def _plan_spot(self, aid: str, t: float, busy: dict):
-        sp = self.cfg.system["spots"]
-        grid = SpotGrid(self.occ, 0.2, sp["body_height_m"] + 0.2,
+    def _plan_ground(self, aid: str, t: float, busy: dict):
+        sp = self.cfg.system["ground_robots"]
+        grid = GroundGrid(self.occ, 0.2, sp["body_height_m"] + 0.2,
                         sp["footprint_radius_m"] + sp["clearance_m"])
-        # other robots' current spots and goals are blocked (robot-robot separation)
-        for other, xy in busy.items():
-            if other != aid and xy is not None:
-                i, j = grid.cell(xy)
-                r = int(2.0 / grid.v)
+        # robot-robot separation: other robots' positions and goals are blocked, and so is
+        # the corridor of any path another robot is still driving at time t
+        r = int(2.0 / grid.v)
+        free = grid.trav.copy()
+        for other, b in busy.items():
+            if other == aid or b is None:
+                continue
+            cells = [grid.cell(b["xy"])]
+            if b.get("path") is not None and b["until"] > t:
+                # the path is a few waypoints joined by straight segments: block along them
+                wp = np.asarray(b["path"])
+                for p0, p1 in zip(wp[:-1], wp[1:]):
+                    n = max(2, int(np.linalg.norm(p1 - p0) / grid.v) + 1)
+                    cells += [grid.cell(q) for q in np.linspace(p0, p1, n)]
+            for i, j in cells:
                 grid.trav[max(i - r, 0):i + r + 1, max(j - r, 0):j + r + 1] = False
         x, y, yaw = self.sim.odometry(aid)
+        i0, j0 = grid.cell((x, y))                    # never block the robot's own footprint
+        k = int(0.8 / grid.v)
+        sl = (slice(max(i0 - k, 0), i0 + k + 1), slice(max(j0 - k, 0), j0 + k + 1))
+        grid.trav[sl] = free[sl]
         start = grid.nearest_trav(grid.cell((x, y)))
         if start is None:
             return None
@@ -404,20 +423,26 @@ class Mission:
                     pending[aid] = (scan, prior)
                     heapq.heappush(heap, (te, aid))
                 continue
-            if kind == "spot":
+            if kind == "ground":
                 if self.sim.battery(aid) < 0.15:
                     self._say(f"{aid} battery low, retiring")
                     continue
                 busy[aid] = None
-                plan = self._plan_spot(aid, t, busy)
+                plan = self._plan_ground(aid, t, busy)
+                moving = [b["until"] for o, b in busy.items() if o != aid and b and b.get("until", 0) > t]
+                if plan is None and moving:
+                    # boxed in by another robot's path: wait until it arrives, then replan
+                    busy[aid] = {"xy": tuple(self.sim.odometry(aid)[:2])}
+                    heapq.heappush(heap, (min(moving) + 0.1, aid))
+                    continue
                 if plan is None or plan["gain"] < min_gain or plan["rate"] < min_rate:
                     self._say(f"t={t:7.1f}s {aid} done (best gain {plan['gain'] if plan else 0:.0f})")
-                    busy[aid] = tuple(self.sim.odometry(aid)[:2])
+                    busy[aid] = {"xy": tuple(self.sim.odometry(aid)[:2])}
                     continue
-                busy[aid] = tuple(plan["goal"][:2])
                 self.vp.reserve(aid, plan["covered"])
-                t_arr, odo, status = self.sim.spot_walk(aid, t, plan["path"], plan["yaw"])
-                T_est = pose_T(odo[0], odo[1], self.cfg.system["spots"]["scanner_height_m"], odo[2])
+                t_arr, odo, status = self.sim.drive(aid, t, plan["path"], plan["yaw"])
+                busy[aid] = {"xy": tuple(plan["goal"][:2]), "path": plan["path"], "until": t_arr}
+                T_est = pose_T(odo[0], odo[1], self.cfg.system["ground_robots"]["scanner_height_m"], odo[2])
                 scan, prior, te = self.sim.capture(aid, t_arr, setting, roi_windows(T_est, *self.roi))
                 pending[aid] = (scan, prior)
                 heapq.heappush(heap, (te, aid))
@@ -443,7 +468,30 @@ class Mission:
     # ------------------------------------------------------------------ output
     def finish(self, t_full: float):
         pts, err, src = self.acc.result()
+        self.raw_result = {"points": pts, "err": err, "scan_idx": src}
+        keep = confidence_filter(pts, err, self.rc.get("confidence_filter"))
+        if not keep.all():
+            self._say(f"confidence filter: dropped {(~keep).sum():,} low-confidence points "
+                      f"that better points already cover")
+        pts, err, src = pts[keep], err[keep], src[keep]
         self.t_full = t_full
         self.result = {"points": pts, "err": err, "scan_idx": src}
         self._say(f"mission complete: time to full scan {t_full / 60:.1f} min, {len(pts):,} points")
         return self.result
+
+
+def confidence_filter(pts: np.ndarray, err: np.ndarray, cf: dict | None) -> np.ndarray:
+    """Drop points whose predicted error exceeds cf['max_err_mm'] when a point within
+    cf['cover_radius_m'] is below it: the surface is already covered by a better
+    measurement, so the poor one only adds error. Points with no better neighbour stay
+    (coverage first). Standard confidence filtering in TLS processing software."""
+    keep = np.ones(len(pts), bool)
+    if not cf or len(pts) == 0:
+        return keep
+    from scipy.spatial import cKDTree
+    bad = err > cf["max_err_mm"] / 1000
+    if not bad.any() or bad.all():
+        return keep
+    d, _ = cKDTree(pts[~bad]).query(pts[bad], distance_upper_bound=cf["cover_radius_m"], workers=-1)
+    keep[np.nonzero(bad)[0][np.isfinite(d)]] = False
+    return keep

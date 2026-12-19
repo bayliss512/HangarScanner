@@ -75,7 +75,7 @@ The page offers:
   bookmarked and reopened later.
 
 The 3-D view shows the hangar (roof and front wall cut away), product models of every
-platform with joint motion (Spot legs, crane bridge, trolley and hoist), robot paths,
+platform with joint motion (steered robot wheels, crane bridge, trolley and hoist), robot paths,
 scanner fields of view while scanning, the fiducial targets, the growing point cloud, and
 collisions (red marker and banner, also listed in the report).
 
@@ -102,7 +102,7 @@ hangarscan/
     occupancy.py    3-D occupancy grid (free / object / map), per-voxel sampling quality
     detect.py       object detection (points that are not the hangar)
     nbv.py          next-best-view gain (visibility ray casting, sampling deficit)
-    paths.py        Spot path planning, crane collision-free moves and timing
+    paths.py        ground-robot path planning, crane collision-free moves and timing
     fusion.py       best-point-per-voxel fusion, binary PLY
     mission.py      event-driven multi-robot mission
   eval/score.py  judge-style coverage (3 mm / 10 mm / 100 mm) and RMS, after the run
@@ -124,10 +124,11 @@ config/          system.yaml (layout, speeds, noise), sensors.yaml (sensor confi
    - Candidate scanner positions are scored by expected new surface quality per second.
      Visibility is ray-cast through the hangar and the object as seen so far.
    - Targets reserved by another robot are excluded.
-   - A robot stops when its best view adds less than 0.4 % of the remaining surface.
+   - A robot stops when its best view adds less than 0.6 % of the remaining surface, or
+     when the whole fleet's progress has levelled off once the object is explored.
 
 **Registration.** Each scan is first aligned to the hangar map by robust point-to-plane
-ICP. The platform's own sensors give the starting pose: Spot odometry, or the crane's
+ICP. The platform's own sensors give the starting pose: wheel odometry, or the crane's
 laser distance sensors. The hangar is not built exactly to its CAD drawing, so the
 simulator adds smooth as-built deviations of about 15 mm that the autonomy never sees.
 The final pose therefore comes from the surveyed black-and-white targets on the walls,
@@ -141,7 +142,7 @@ Fixed scanners are commissioned once, in the empty hangar, and each run checks t
 | Rule | How |
 |---|---|
 | Real hardware, real specs | `config/sensors.yaml` (datasheet values and links) and `research/hardware.md` (sources for every number) |
-| ≤ 20 perception sensors | 11 laser scanners (8 BLK360, 3 RTC360). Spot's body cameras are used only for obstacle checks |
+| ≤ 20 perception sensors | 13: 8 BLK360 laser scanners and 5 RPLIDAR S3 obstacle lidars (one per ground robot) |
 | No STL shortcuts | Only `hangarscan/sim` loads the object, to ray-cast it. `tests/test_isolation.py` checks this statically and at run time |
 | No ground-truth poses | The autonomy gets odometry, crane sensors and scans; poses come from ICP and target registration. The simulator audits the error after the run (`registration_error_vs_truth`) |
 | Own registration and stitching | `autonomy/icp.py`, `registration.py`, `fusion.py` |
@@ -159,7 +160,7 @@ python tools/smoke_web.py https://hangarscanner.ashleybayliss.com   # live site:
 
 | Suite | What it checks |
 |---|---|
-| `tests/test_core.py` | Rigid transforms and Umeyama fit; **scan registration recovers the true pose to < 5 mm / 0.05° from a 0.3 m / 2° prior**; target matching is one-to-one; fusion keeps the best point per voxel; PLY round-trips (and opens in trimesh); the error model; the judge-style scorer; object detection; Spot paths detour round obstacles and never cross unknown space; ≤ 20 perception sensors; the BOM covers every scanner |
+| `tests/test_core.py` | Rigid transforms and Umeyama fit; **scan registration recovers the true pose to < 5 mm / 0.05° from a 0.3 m / 2° prior**; target matching is one-to-one; fusion averages a scan per voxel; the robot obstacle stop ignores the floor but not walls; PLY round-trips (and opens in trimesh); the error model; the judge-style scorer; object detection; ground-robot paths detour round obstacles and never cross unknown space; ≤ 20 perception sensors; every sensor and platform is a real, specified product; the BOM covers every sensor and robot |
 | `tests/test_isolation.py` | The autonomy never imports the simulator or opens the object STL (static checks, plus file-open tracing during a real run) |
 | `tests/test_mission.py` | A full autonomous mission on the capsule, scored against the STL: coverage, RMS, zero collisions, scan-pose error vs truth, valid world-frame PLY |
 | `tests/test_server.py` | Web endpoints, upload validation, path traversal |

@@ -13,13 +13,15 @@ run:
   max_output_voxel_m: 0.012
   max_output_points: 25000000
   search_setting: low            # TLS resolution setting for the search scans
-  detail_setting: high           # TLS resolution setting for the detail scans
+  detail_setting: medium         # TLS resolution setting for the detail scans
   min_gain_fraction: 0.006       # stop when the best next view adds < 0.6 % of the object surface targets
   max_mission_s: 7200            # safety stop (2 h of simulated time)
   occupancy_voxel_m: 0.2
   nbv_voxel_m: 0.4
-  plateau_window_s: 300          # fleet stops when the last 5 min of scans...
-  plateau_fraction: 0.04         # ...reduced the quality deficit by < 4 % of its start
+  plateau_window_s: 90           # fleet stops, once the frontier is explored, when the last 90 s of scans...
+  plateau_fraction: 0.03         # ...reduced the quality deficit by < 3 % of its start
+  plateau_frontier_fraction: 0.02   # 'explored': under 2 % of the peak frontier is left
+  confidence_filter: {max_err_mm: 4.0, cover_radius_m: 0.03}   # drop poor points a better one covers
   min_rate_cycle_s: 150          # also stop when best gain per second < min gain per 150 s
   quality_err_factor: 1.5        # a point with predicted error e counts like a sample spacing of 1.5 e
 
@@ -31,7 +33,8 @@ simulation:
   hangar_as_built_wavelength_m: 12.0
 
 fixed_scanners:
-  # Leica BLK360 on rail-clamp cantilever brackets on the 12 m and 6 m catwalks.
+  # Two Leica BLK360s on rail-clamp cantilever brackets at opposite corners of the 12 m
+  # catwalk. They find the object at t = 0 and add high views while the robots work.
   # z is the scanner origin (deck top + 1.55 m bracket height). The bracket reaches 0.6 m
   # inboard of the guardrail so the deck does not block the downward view.
   sensor: blk360
@@ -39,17 +42,11 @@ fixed_scanners:
   install_error: {xyz_m: 0.02, yaw_deg: 0.5, tilt_deg: 0.02}   # unknown to the autonomy
   units:
     - {id: F1, x: -37.9, y: -33.9, deck: 12}
-    - {id: F2, x:  37.9, y: -33.9, deck: 12}
     - {id: F3, x:  37.9, y:  33.9, deck: 12}
-    - {id: F4, x: -37.9, y:  33.9, deck: 12}
-    - {id: F5, x:   0.0, y: -33.9, deck: 12}
-    - {id: F6, x:   0.0, y:  33.9, deck: 12}
-    - {id: F7, x: -37.9, y:   0.0, deck: 6}
-    - {id: F8, x:  37.9, y:   0.0, deck: 6}
 
 crane:
-  # The hangar's own overhead crane carries one RTC360 in an under-hook cradle.
-  sensor: rtc360
+  # The hangar's own overhead crane carries one BLK360 in an under-hook cradle.
+  sensor: blk360
   id: C1
   park: {x: -12.0, y: 6.0}
   x_limits: [-37.0, 37.0]
@@ -66,21 +63,25 @@ crane:
   sway_sigma_m: 0.002
   clearance_m: 1.0               # keep the cradle this far from sensed geometry
 
-spots:
-  # Boston Dynamics Spot with an RTC360 on a top-rail payload mount.
-  sensor: rtc360
-  platform: spot
-  scanner_height_m: 0.92         # scanner origin above the floor when Spot stands
-  footprint_radius_m: 0.65
-  clearance_m: 0.45
-  body_height_m: 1.25            # top of the scanner
-  speed_mps: 1.0                 # cruise speed used by the planner (max 1.6)
-  turn_rate_dps: 60
-  settle_s: 4
+ground_robots:
+  # AgileX Ranger Mini 3.0 (omnidirectional wheeled base) with a Leica BLK360 on a mast.
+  # Platform limits, battery and body size are in config/sensors.yaml (platforms).
+  platform: ranger_mini_3
+  sensor: blk360
+  scanner_height_m: 1.2          # scanner origin above the floor
+  footprint_radius_m: 0.45       # half-diagonal of the 720 x 500 mm chassis
+  clearance_m: 0.4
+  body_height_m: 1.3             # top of the scanner
+  speed_mps: 1.8                 # cruise speed used by the planner (max 2.0)
+  turn_rate_dps: 90              # spin in place (four-wheel steering)
+  settle_s: 2
   odometry: {drift_frac: 0.01, yaw_drift_deg_per_m: 0.1}
   units:
     - {id: S1, dock: {x: -34.0, y: -30.0, yaw_deg: 45}}
     - {id: S2, dock: {x:  34.0, y:  30.0, yaw_deg: -135}}
+    - {id: S3, dock: {x:  34.0, y: -30.0, yaw_deg: 135}}
+    - {id: S4, dock: {x: -34.0, y:  30.0, yaw_deg: -45}}
+    - {id: S5, dock: {x:   0.0, y: -32.0, yaw_deg: 90}}
 
 fiducials:
   # Leica black-and-white tilt-and-turn targets, surveyed once at installation.

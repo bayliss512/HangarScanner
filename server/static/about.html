@@ -24,12 +24,12 @@ a { color: #1f5a96; }
 <h2>Hardware</h2>
 <table>
 <tr><th>Platform</th><th>Sensor</th><th>Role</th></tr>
-<tr><td>8 brackets on the 6 m and 12 m catwalk rails</td><td>Leica BLK360 (2nd gen)</td><td>Finds the object at t = 0; high side views</td></tr>
-<tr><td>Hangar overhead crane, cradle on the hook</td><td>Leica RTC360</td><td>Top views from anywhere over the floor, no floor contact</td></tr>
-<tr><td>2 × Boston Dynamics Spot (with dock)</td><td>Leica RTC360 (Leica Spot kit)</td><td>Low views: under wings and fuselage, landing gear, stands</td></tr>
+<tr><td>2 brackets on opposite corners of the 12 m catwalk</td><td>Leica BLK360 (2nd gen)</td><td>Finds the object at t = 0; high views</td></tr>
+<tr><td>Hangar overhead crane, cradle on the hook</td><td>Leica BLK360 (2nd gen)</td><td>Top views from anywhere over the floor, no floor contact</td></tr>
+<tr><td>5 × AgileX Ranger Mini 3.0 wheeled robots (with dock), 1.2 m mast</td><td>Leica BLK360 (2nd gen) + SLAMTEC RPLIDAR S3 obstacle lidar</td><td>Low views: under wings and fuselage, landing gear, stands</td></tr>
 <tr><td>Walls, catwalk rails, roof grid</td><td>358 surveyed black-and-white targets</td><td>Pose of every scan, independent of odometry</td></tr>
 </table>
-<p>11 perception sensors (limit 20). The crane's laser distance sensors measure the crane itself, and Spot's body cameras are used only to avoid obstacles. Full prices and sources are in the BOM.</p>
+<p>13 perception sensors (limit 20): 8 laser scanners and 5 obstacle lidars. The crane's laser distance sensors measure the crane itself. Hardware total $332,824; full prices and sources are in the BOM.</p>
 
 <h2>Autonomy</h2>
 <ol>
@@ -37,8 +37,8 @@ a { color: #1f5a96; }
 <li><b>Register.</b> Each scan goes through robust ICP to the hangar map, then a fit to the surveyed targets, then refinement against the cloud so far. The robots never receive a true pose.</li>
 <li><b>Map.</b> A 3-D occupancy grid records, per object voxel, the best sample spacing and accuracy seen so far.</li>
 <li><b>Next best view.</b> Candidate positions are scored by expected quality gain per second of travel plus scan. Visibility is ray-cast through the hangar and the object seen so far, and robots reserve their targets from each other.</li>
-<li><b>Move.</b> Spot follows collision-free paths on a traversability grid. The crane makes collision-checked moves at the lowest safe height.</li>
-<li><b>Fuse.</b> The lowest-error point per voxel is kept and written as a binary PLY in the hangar frame.</li>
+<li><b>Move.</b> The ground robots follow collision-free paths on a traversability grid, keeping 2 m from each other's routes. The crane makes collision-checked moves at the lowest safe height.</li>
+<li><b>Fuse.</b> All scans of each voxel are combined, weighted by predicted accuracy; poor points that a better point already covers are dropped. The result is a binary PLY in the hangar frame.</li>
 </ol>
 
 <h2>The viewer</h2>

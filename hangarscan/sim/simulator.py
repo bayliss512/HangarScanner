@@ -1,6 +1,6 @@
 """Simulator facade: the only interface between the autonomy stack and the true world.
 
-The autonomy calls `capture`, `spot_walk`, `crane_move` and the battery query. Every value
+The autonomy calls `capture`, `drive`, `crane_move` and the battery query. Every value
 it gets back is a sensor measurement or a platform estimate with noise (encoders,
 odometry, crane position sensors). True poses stay inside this module and are only
 written to the run log for the truth-side audit and the replay viewer.
@@ -23,12 +23,12 @@ DEG = np.pi / 180
 @dataclass
 class Agent:
     id: str
-    kind: str                     # fixed | crane | spot
+    kind: str                     # fixed | crane | ground
     sensor: str
     T_true: np.ndarray            # true scanner pose
     keyframes: list = field(default_factory=list)
     battery: float = 1.0          # state of charge 0..1 (mobile platforms)
-    odo_pose: np.ndarray | None = None  # spot: estimated (x, y, yaw)
+    odo_pose: np.ndarray | None = None  # ground robot: estimated (x, y, yaw)
     true_xy_yaw: np.ndarray | None = None
     crane_state: np.ndarray | None = None  # bridge x, trolley y, scanner z (true)
 
@@ -58,20 +58,22 @@ class Simulator:
                            [ie["tilt_deg"] * DEG, ie["tilt_deg"] * DEG, ie["yaw_deg"] * DEG])
             self.agents[u["id"]] = Agent(u["id"], "fixed", fs["sensor"], Tt)
         cr = sysc["crane"]
-        z0 = cr["hook_top_z"] - cr["cradle_drop_m"]
-        a = Agent(cr["id"], "crane", cr["sensor"], np.eye(4))
-        a.crane_state = np.array([cr["park"]["x"], cr["park"]["y"], z0])
-        a.true_xy_yaw = np.array([0.0, 0.0, self.rng.normal(0, cr["position_sensors"]["yaw_sigma_deg"] * DEG)])
-        a.T_true = self._crane_T(a)
-        self.agents[a.id] = a
-        sp = sysc["spots"]
-        for u in sp["units"]:
+        if cr.get("enabled", True):
+            z0 = cr["hook_top_z"] - cr["cradle_drop_m"]
+            a = Agent(cr["id"], "crane", cr["sensor"], np.eye(4))
+            a.crane_state = np.array([cr["park"]["x"], cr["park"]["y"], z0])
+            a.true_xy_yaw = np.array([0.0, 0.0, self.rng.normal(0, cr["position_sensors"]["yaw_sigma_deg"] * DEG)])
+            a.T_true = self._crane_T(a)
+            self.agents[a.id] = a
+        gr = sysc["ground_robots"]
+        self.platform = cfg.platform(gr["platform"])
+        for u in gr["units"]:
             d = u["dock"]
             xyz = np.array([d["x"], d["y"], d["yaw_deg"] * DEG])
-            a = Agent(u["id"], "spot", sp["sensor"], np.eye(4))
+            a = Agent(u["id"], "ground", gr["sensor"], np.eye(4))
             a.true_xy_yaw = xyz.copy()
             a.odo_pose = xyz.copy()
-            a.T_true = self._spot_T(a)
+            a.T_true = self._ground_T(a)
             self.agents[a.id] = a
         for a in self.agents.values():
             self._key(a, 0.0, "idle")
@@ -84,10 +86,10 @@ class Simulator:
         return make_T(rot_xyz(*self.rng.normal(0, 0.003 * DEG, 2), a.true_xy_yaw[2]),
                       [x + self.rng.normal(0, sw), y + self.rng.normal(0, sw), z])
 
-    def _spot_T(self, a: Agent) -> np.ndarray:
+    def _ground_T(self, a: Agent) -> np.ndarray:
         x, y, yaw = a.true_xy_yaw
-        h = self.cfg.system["spots"]["scanner_height_m"]
-        # body tilt is compensated by the scanner's dual-axis compensator; residual ~0.005 deg
+        h = self.cfg.system["ground_robots"]["scanner_height_m"]
+        # platform tilt is compensated by the scanner's tilt sensor; residual ~0.005 deg
         return make_T(rot_xyz(*self.rng.normal(0, 0.005 * DEG, 2), yaw), [x, y, h])
 
     def _tls(self, sensor: str) -> TLSModel:
@@ -115,7 +117,7 @@ class Simulator:
         return self.agents[agent_id].kind
 
     def odometry(self, agent_id: str) -> np.ndarray:
-        """Spot's own odometry estimate (x, y, yaw); not the true pose."""
+        """The ground robot's own odometry estimate (x, y, yaw); not the true pose."""
         return self.agents[agent_id].odo_pose.copy()
 
     def log_event(self, ev: dict):
@@ -161,31 +163,34 @@ class Simulator:
                           y + self.rng.normal(0, ps["xy_sigma_m"]),
                           z + self.rng.normal(0, ps["z_sigma_m"]), 0.0)
         x, y, yaw = a.odo_pose
-        return pose_T(x, y, self.cfg.system["spots"]["scanner_height_m"], yaw)
+        return pose_T(x, y, self.cfg.system["ground_robots"]["scanner_height_m"], yaw)
 
     def _drain(self, a: Agent, dt: float, active: bool):
-        if a.kind != "spot":
+        if a.kind != "ground":
             return
-        life = self.cfg.sensor("spot")["battery"]["life_h"] * 3600
+        life = self.platform["battery"]["life_h"] * 3600
         a.battery = max(0.0, a.battery - dt / life * (1.0 if active else 0.6))
 
-    # -------------------------------------------------------------- spot motion
-    def spot_walk(self, agent_id: str, t: float, path_xy: np.ndarray, final_yaw: float):
-        """Walk a planned path. Returns (finish time, odometry pose estimate, status).
+    # ------------------------------------------------------------ ground motion
+    def drive(self, agent_id: str, t: float, path_xy: np.ndarray, final_yaw: float):
+        """Drive a planned path. Returns (finish time, odometry pose estimate, status).
 
-        Spot's own body cameras stop the walk if the next step would bring the body within
-        its stop distance of real geometry (status 'blocked'); this is the robot's built-in
-        obstacle avoidance, so it is reported, not hidden.
+        The robot's own obstacle sensor (platform obstacle_stop) stops it if the next step
+        would bring the body within its stop distance of real geometry (status 'blocked');
+        this is the platform's built-in safety stop, so it is reported, not hidden.
+        Each start and stop costs v / accel (accelerate and brake at the platform limit).
         """
         a = self.agents[agent_id]
-        sp = self.cfg.system["spots"]
+        sp = self.cfg.system["ground_robots"]
         v = sp["speed_mps"]
         wr = sp["turn_rate_dps"] * DEG
         od = sp["odometry"]
         status = "ok"
         x, y, yaw = a.true_xy_yaw
         ox, oy, oyaw = a.odo_pose
-        self._key(a, t, "walking")
+        self._key(a, t, "driving")
+        if len(path_xy) > 1:
+            t += v / self.platform.get("accel_mps2", 1.0)
         for wp in list(path_xy[1:]) + [None]:
             if wp is None:
                 tgt_yaw = final_yaw
@@ -210,49 +215,54 @@ class Simulator:
                 yaw += self.rng.normal(0, od["yaw_drift_deg_per_m"] * DEG * math.sqrt(step))
                 s_true = step * (1 + self.rng.normal(0, od["drift_frac"]))
                 nx, ny = x + s_true * math.cos(yaw), y + s_true * math.sin(yaw)
-                if self._spot_blocked(nx, ny, yaw):
+                if self._blocked(nx, ny, yaw):
                     status = "blocked"
                     break
                 x, y = nx, ny
                 ox, oy = ox + step * math.cos(oyaw), oy + step * math.sin(oyaw)
                 t += step / v
                 a.true_xy_yaw = np.array([x, y, yaw])
-                a.T_true = self._spot_T(a)
+                a.T_true = self._ground_T(a)
                 self._drain(a, step / v, active=True)
                 if i % 4 == 3:
-                    self._key(a, t, "walking")
-                self._audit_spot(a, t)
+                    self._key(a, t, "driving")
+                self._audit_ground(a, t)
             if status == "blocked":
                 break
         a.true_xy_yaw = np.array([x, y, yaw])
         a.odo_pose = np.array([ox, oy, oyaw])
-        a.T_true = self._spot_T(a)
+        a.T_true = self._ground_T(a)
         t += sp["settle_s"]
         self._key(a, t, "idle")
         if status == "blocked":
-            self.log.append({"t": t, "type": "spot_blocked", "agent": agent_id})
+            self.log.append({"t": t, "type": "ground_blocked", "agent": agent_id})
         return t, a.odo_pose.copy(), status
 
-    def spot_relocalise(self, agent_id: str, T_est: np.ndarray, sigma_xy: float = 0.002):
+    def relocalise(self, agent_id: str, T_est: np.ndarray, sigma_xy: float = 0.002):
         """The autonomy feeds back the scan-registered pose (fiducial/ICP) to reset drift."""
         a = self.agents[agent_id]
         a.odo_pose = np.array([T_est[0, 3], T_est[1, 3], yaw_of(T_est)])
 
-    def _spot_body_pts(self, x, y, yaw) -> np.ndarray:
-        # oriented hull of Spot + scanner for the truth audit (1.1 x 0.5 x 1.25 m)
+    def _body_pts(self, x, y, yaw) -> np.ndarray:
+        # oriented hull of platform + mast + scanner for the truth audit (platform body_m)
+        L, W, H = (self.platform["body_m"][k] for k in ("length", "width", "height"))
+        H = max(H, self.cfg.system["ground_robots"]["body_height_m"])
         c, s = math.cos(yaw), math.sin(yaw)
-        gx, gy, gz = np.meshgrid(np.linspace(-0.55, 0.55, 6), np.linspace(-0.25, 0.25, 3),
-                                 np.linspace(0.15, 1.25, 5), indexing="ij")
+        # the wheels touch the floor by design, so the hull starts above the floor by more
+        # than the obstacle stop distance (otherwise the floor would read as an obstacle)
+        z0 = self.platform["obstacle_stop"]["stop_distance_m"] + 0.05
+        gx, gy, gz = np.meshgrid(np.linspace(-L / 2, L / 2, 6), np.linspace(-W / 2, W / 2, 3),
+                                 np.linspace(z0, H, 6), indexing="ij")
         p = np.stack([gx.ravel(), gy.ravel(), gz.ravel()], 1)
         return np.stack([x + c * p[:, 0] - s * p[:, 1], y + s * p[:, 0] + c * p[:, 1], p[:, 2]], 1)
 
-    def _spot_blocked(self, x, y, yaw) -> bool:
-        p = self._spot_body_pts(x, y, yaw)
+    def _blocked(self, x, y, yaw) -> bool:
+        p = self._body_pts(x, y, yaw)
         d = np.minimum(self.world.object_distance(p), self.world.hangar_distance(p))
-        return bool(d.min() < 0.12)
+        return bool(d.min() < self.platform["obstacle_stop"]["stop_distance_m"])
 
-    def _audit_spot(self, a: Agent, t: float):
-        p = self._spot_body_pts(*a.true_xy_yaw)
+    def _audit_ground(self, a: Agent, t: float):
+        p = self._body_pts(*a.true_xy_yaw)
         do = self.world.object_distance(p)
         if do.min() < 0.005 or self.world.inside_object(p).any():
             self._collide(a, t, "object", float(do.min()))
@@ -332,14 +342,14 @@ class Simulator:
         self.log.append(ev)
 
     def audit_robot_pairs(self, dt: float = 0.5, min_sep: float = 1.3):
-        """Post-run robot-robot check on the true trajectories (Spot vs Spot)."""
-        spots = [a for a in self.agents.values() if a.kind == "spot"]
-        if len(spots) < 2:
+        """Post-run robot-robot check on the true trajectories (ground robot pairs)."""
+        robots = [a for a in self.agents.values() if a.kind == "ground"]
+        if len(robots) < 2:
             return
-        t_end = max(k["t"] for a in spots for k in a.keyframes)
+        t_end = max(k["t"] for a in robots for k in a.keyframes)
         ts = np.arange(0, t_end, dt)
         tr = {}
-        for a in spots:
+        for a in robots:
             kt = np.array([k["t"] for k in a.keyframes])
             kx = np.array([k["x"] for k in a.keyframes])
             ky = np.array([k["y"] for k in a.keyframes])

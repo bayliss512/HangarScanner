@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from pathlib import Path
 
@@ -104,6 +105,9 @@ def run(object_path: Path, out: Path, seed: int | None = None, score: bool = Fal
         if mission.scans else np.zeros(0, np.uint8)
     src = tag[res["scan_idx"]] if len(pts) else np.zeros(0, np.uint8)
     write_ply(out / "scan.ply", pts, src)
+    if os.environ.get("HANGARSCAN_DUMP_RAW"):     # design studies: unfiltered cloud + errors
+        raw = mission.raw_result
+        np.savez(out / "raw_fused.npz", pts=raw["points"], err=raw["err"].astype(np.float32))
 
     errs = sim.scan_pose_errors(mission.est_poses)
     summary = {

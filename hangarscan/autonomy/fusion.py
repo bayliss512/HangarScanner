@@ -1,10 +1,12 @@
 """Merge registered scans into one point cloud (Rule 09).
 
-The cloud is a sparse voxel hash at the output resolution. Each voxel keeps the single
-point with the lowest predicted error, where the error model combines the scanner's
-range noise, angular noise at that range, incidence, and the registration uncertainty of
-the scan the point came from. So a close, square-on Spot measurement replaces a grazing
-40 m catwalk measurement of the same patch, and the output density is even.
+The cloud is a sparse voxel hash at the output resolution. Each scan's points are first
+averaged per voxel (voxel-grid filter). Then every scan that saw a voxel is combined into
+one point by inverse-variance weighting, using a predicted error that combines the
+scanner's range noise, angular noise at that range, incidence, and the registration
+uncertainty of that scan. Registration errors are independent between scans, so they
+average down too. A close, square-on ground-robot measurement dominates a grazing 40 m
+catwalk measurement of the same patch, and the output density is even (one point per voxel).
 """
 from __future__ import annotations
 
@@ -30,28 +32,52 @@ class Accumulator:
         self._pend: list[tuple] = []
         self._pend_n = 0
 
-    def add(self, pts: np.ndarray, err: np.ndarray, src_id: int):
+    def add(self, pts: np.ndarray, err: np.ndarray, src_id: int, reg_sigma: float = 0.0):
+        """Add one registered scan. Its points are first averaged per voxel (a voxel-grid
+        filter): n independent measurements of the same patch give a point whose random
+        error is about 1/sqrt(n) of one measurement. Registration and bias errors are
+        common to the scan, so they do not average out (reg_sigma stays in err)."""
         if len(pts) == 0:
             return
-        self._pend.append((_keys(pts, self.v), pts.astype(np.float32), err.astype(np.float32),
-                           np.full(len(pts), src_id, np.uint16)))
-        self._pend_n += len(pts)
+        k = _keys(pts, self.v)
+        order = np.argsort(k, kind="stable")
+        k, p, e = k[order], pts[order].astype(np.float64), err[order].astype(np.float64)
+        start = np.ones(len(k), bool)
+        start[1:] = k[1:] != k[:-1]
+        idx = np.nonzero(start)[0]
+        # inverse-variance weighted mean of the scan's points in each voxel
+        w = 1.0 / np.maximum(e, 1e-6) ** 2
+        mean = np.add.reduceat(p * w[:, None], idx) / np.add.reduceat(w, idx)[:, None]
+        # random part shrinks with averaging; the scan's registration error does not
+        rand = np.sqrt(np.maximum(e ** 2 - reg_sigma ** 2, 0.0))
+        wr = 1.0 / np.maximum(rand, 1e-5) ** 2
+        e_out = np.sqrt(1.0 / np.add.reduceat(wr, idx) + reg_sigma ** 2)
+        self._pend.append((k[idx], mean.astype(np.float32), e_out.astype(np.float32),
+                           np.full(len(idx), src_id, np.uint16)))
+        self._pend_n += len(idx)
         if self._pend_n > 25_000_000:
             self.flush()
 
     def flush(self):
+        """Fold pending scans into the map: per voxel, the inverse-variance weighted mean of
+        all scans' voxel means. Stored as running sums so later scans keep refining it."""
         if not self._pend:
             return
         k = np.concatenate([self.keys] + [p[0] for p in self._pend])
-        p = np.concatenate([self.pts] + [p[1] for p in self._pend])
-        e = np.concatenate([self.err] + [p[2] for p in self._pend])
+        p = np.concatenate([self.pts] + [p[1] for p in self._pend]).astype(np.float64)
+        e = np.concatenate([self.err] + [p[2] for p in self._pend]).astype(np.float64)
         s = np.concatenate([self.src] + [p[3] for p in self._pend])
         self._pend, self._pend_n = [], 0
         order = np.lexsort((e, k))            # by key, then lowest error first
         k, p, e, s = k[order], p[order], e[order], s[order]
         first = np.ones(len(k), bool)
         first[1:] = k[1:] != k[:-1]
-        self.keys, self.pts, self.err, self.src = k[first], p[first], e[first], s[first]
+        idx = np.nonzero(first)[0]
+        w = 1.0 / np.maximum(e, 1e-6) ** 2
+        wsum = np.add.reduceat(w, idx)
+        self.pts = (np.add.reduceat(p * w[:, None], idx) / wsum[:, None]).astype(np.float32)
+        self.err = np.sqrt(1.0 / wsum).astype(np.float32)
+        self.keys, self.src = k[idx], s[idx]   # src: the scan that contributed most
 
     def __len__(self):
         self.flush()

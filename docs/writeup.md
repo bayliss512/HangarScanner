@@ -3,51 +3,69 @@
 ## Idea in one paragraph
 
 A hangar already has a high, fast, collision-free robot: its overhead crane. We hang a
-Leica RTC360 laser scanner from the crane hook to see the whole top of the object. Two
-Boston Dynamics Spot robots, each carrying an RTC360, walk around and under it for the
-low views: wing undersides, landing gear, the belly. Eight Leica BLK360 scanners on the
-catwalk rails find the object at t = 0 and add the high side views. Every scan is
-registered to a surveyed network of black-and-white targets. A next-best-view planner
-decides where each robot scans next. The best point per voxel goes into one stitched PLY.
+Leica BLK360 laser scanner from the crane hook to see the whole top of the object. Five
+AgileX Ranger Mini 3.0 wheeled robots, each carrying a BLK360 on a 1.2 m mast, drive
+around and under it for the low views: wing undersides, landing gear, the belly. Two
+more BLK360s on opposite corners of the catwalk find the object at t = 0 and add high
+views. Every scan is registered to a surveyed network of black-and-white targets. A
+next-best-view planner decides where each robot scans next, and all scans of a patch are
+combined, weighted by their predicted accuracy, into one stitched PLY.
 
-## Results (simulation, Boeing 787 sample object)
+## Results (simulation, Boeing 787 sample object, GMR's official hangar)
 
 | Measure | Result |
 |---|---|
-| Coverage within 100 mm | 99.8 % |
-| Coverage within 10 mm / 3 mm | 96.5 % / 17.9 % |
-| RMS point error | 3.3 mm (median 0.96 mm) |
-| Time to full scan | 30.9 min simulated, 51 scans (15 min of compute on the web server) |
-| Scan pose error vs truth | 1.0 mm RMS, 1.9 mm max |
-| Collisions | 0 |
-| Points in PLY | 18.4 M (11.6 mm spacing, set from the object's size) |
+| Hardware cost | $332,824 ($297,678-$408,105 range; see BOM) |
+| Time to full scan | 8.5 min simulated, 64 scans |
+| Coverage within 100 mm | 99.2 % |
+| Coverage within 10 mm / 3 mm | 71.7 % / 10.5 % |
+| RMS point error | 3.8 mm (median 1.85 mm) |
+| Scan pose error vs truth | 2.0 mm RMS, 6.4 mm max |
+| Collisions | 0 (robot-object, robot-hangar and robot-robot) |
+| Points in PLY | 15.7 M (10.9 mm spacing, set from the object's size) |
 
-On the stand-in hangar, a faster setting (no accuracy weighting) gave 99.4 % within 100 mm in 17.7 min, at 78.6 % within 10 mm and 4.0 mm RMS. A 3 m test part: 99.9 % within 100 mm, 76 % within 3 mm, 1.9 mm RMS in 4.9 min.
+**How we got here.** Our first design (crane + 2 Spots with RTC360s + 8 catwalk BLK360s)
+reached 99.8 % within 100 mm and 3.3 mm RMS, but took 30.9 min and cost $774k. The
+results board's fastest entry is 11.3 min at $337k. A design study on the 787 then
+compared fleets; times are simulated scan time:
 
-Simulated on GMR's official hangar STL (live site run 20261219-043356-ac38d9). On our procedural stand-in hangar the same object gave 99.7 % within 100 mm, 94.3 % within 10 mm and 3.5 mm RMS in 25.4 min.
+| Design | Cost | Time | Within 100 mm | RMS |
+|---|---|---|---|---|
+| Crane (RTC360) + 2 Spots (RTC360) + 8 fixed | $774k | 30.9 min | 99.8 % | 3.3 mm |
+| 3 Ranger Minis + 6 fixed, no crane | $305k | 10.3 min | 93.2 % | 5.4 mm |
+| Crane + 3 Ranger Minis + 4 fixed | $295k | 15.1 min | 99.7 % | 5.1 mm |
+| Crane + 4 Ranger Minis + 4 fixed | $339k | 10.3 min | 98.8 % | 3.8 mm |
+| **Crane + 5 Ranger Minis + 2 fixed (chosen)** | **$333k** | **8.5 min** | **99.2 %** | **3.8 mm** |
+
+Without the crane, the tops of the fuselage and wings are only seen at grazing angles,
+and coverage falls. Robots buy more speed than catwalk scanners do: two fixed scanners
+are enough to find the object, and the money for the other six pays for more robots.
+RMS is limited by the BLK360's angular noise on surfaces seen at a steep angle. An
+RTC360 on every robot would bring it down but would add about $350k.
 
 ## Hardware choices
 
-- **Laser scanners, not cameras or lidars.** The output is scored at millimetres. A
-  survey-grade scanner gives 1–2 mm points at 5–20 m in one 100 s full-dome scan, with no
-  motion blur and no drift. Robot-grade lidars (2–3 cm) and photogrammetry
-  (texture-dependent) cannot reach the 3 mm coverage band.
-- **RTC360 on the mobile platforms (premium).** Close range carries the output quality,
-  so the three mobile scanners get the fastest, quietest scanner: 2 M pts/s and 0.4 mm
-  range noise at 10 m. Leica also sells an RTC360 kit for Spot, so this is a shipping
-  integration, not a custom mount.
-- **BLK360 for the fixed scanners (value).** The fixed scanners see the object from
-  20–50 m, where any scanner's points are later replaced by closer ones. Using BLK360s
-  instead of RTC360s saves $563k. In simulation it cost no coverage at 100 mm, and the
-  accuracy-aware planner sends the mobile scanners back to surfaces seen only from far.
-- **The crane.** It reaches the whole floor area from above at 0.3–0.5 m/s without
+- **Laser scanners, not cameras or robot lidars.** The output is scored at millimetres. A
+  survey-grade scanner gives millimetre points at 3-20 m in one 30 s full-dome scan, with
+  no motion blur and no drift. Robot-grade lidars (2-3 cm) and photogrammetry
+  (texture-dependent) cannot reach that.
+- **BLK360 everywhere (value).** At $25.8k it is a quarter of an RTC360's price and scans a
+  12 mm full dome in 30 s. Eight scanners on eight platforms see far more of the object at
+  once than a few premium ones would. The quality loss is in RMS (3.8 mm, against 3.3 mm
+  for the RTC360 design), not coverage.
+- **Wheels rather than legs.** A hangar floor is flat concrete. The Ranger Mini 3.0
+  ($10.9k-$17.5k) drives at up to 2 m/s with four-wheel independent steering, so it
+  turns on the spot and moves sideways under a wing. Spot ($111.7k with dock) walks at
+  1.0-1.6 m/s. One Spot costs as much as seven Ranger Minis. The trade-off is that wheels
+  cannot step over hoses or chocks: the floor around the aircraft must be clear (see the
+  BOM's safety notes).
+- **Obstacle lidar.** Each robot has a SLAMTEC RPLIDAR S3 ($549) that stops it before
+  anything within 0.15 m of its body. It is counted as a perception sensor even though
+  its points are not in the cloud.
+- **The crane.** It reaches the whole floor area from above at 0.3-0.5 m/s without
   touching the floor or the object. We add only position sensors: two SICK DL100 laser
   distance sensors and a hoist encoder. The crane then gives the scan a pose prior good
   to a few millimetres, and the targets do the rest.
-- **Spot rather than a wheeled base.** A real hangar floor has hoses, chocks, cables and
-  tow bars. Spot steps over them, docks itself to charge, and has the integrated Leica
-  kit. A Clearpath Husky A300 (about $30k) would cut $160k but needs a custom mast and
-  cannot cross obstacles.
 - **Registration targets.** 358 HDS black-and-white sticker targets (walls at three
   heights, catwalk rails, a 6 m roof grid) cost $1.6k. With a one-day total-station
   survey they make every scan's pose independent of odometry and of the hangar's
@@ -55,7 +73,7 @@ Simulated on GMR's official hangar STL (live site run 20261219-043356-ac38d9). O
 
 ## Autonomy
 
-1. **Search (t = 0).** All 11 scanners take a fast full-dome scan. Points more than 5 cm
+1. **Search (t = 0).** All 8 scanners take a fast full-dome scan. Points more than 5 cm
    from the hangar map are clustered into the object and its bounding box. The output
    point spacing is set from the object's estimated surface area (3–12 mm) to keep the
    PLY under 25 M points.
@@ -63,42 +81,51 @@ Simulated on GMR's official hangar STL (live site run 20261219-043356-ac38d9). O
    (Tukey weights, pose prior from odometry or crane sensors). The scanner's target
    detections are then matched to the surveyed target map, and a weighted Umeyama fit
    gives the final pose. Mobile scans are refined by ICP against the cloud built so far,
-   regularised towards the target solution. Fixed scanners were surveyed once at
-   commissioning, and each run re-checks them against the targets.
+   regularised towards the target solution. If map ICP locks onto a wrong fit (it can
+   when the object hides much of the building), target matching is also tried from the
+   platform's own pose estimate, and whichever start matches more targets wins. Fixed
+   scanners were surveyed once at commissioning, and each run re-checks them against
+   the targets.
 3. **Mapping.** A 0.2 m occupancy grid (free / object / hangar) is carved by every ray.
    Each object voxel keeps its best expected quality: sample spacing, and point accuracy
    expressed as an equivalent spacing.
 4. **Next best view.** The targets are object voxels below the goal quality and frontier
    voxels. Each candidate scanner position (crane: a 2.5 m grid at its lowest
-   collision-free height; Spot: reachable cells on a 0.2 m traversability grid) is scored
+   collision-free height; ground robots: reachable cells on a 0.2 m traversability grid) is scored
    by expected quality gain per second of travel plus scan. Visibility is ray-cast through
    the hangar and the object seen so far. Targets claimed by one robot are reserved from
-   the others.
-5. **Motion.** Spot follows a Dijkstra path with line-of-sight shortcuts; unknown space
+   the others, and so are the other robots' positions, goals and routes (2 m corridor).
+5. **Motion.** A ground robot follows a Dijkstra path with line-of-sight shortcuts; unknown space
    counts as blocked. The crane moves at its current height when the corridor is free,
    otherwise it hoists to the top first, with trapezoidal speed profiles and a settle
    time.
 6. **Stop.** A robot stops when its best view would add less than 0.6 % of the object
    surface, or is not worth its travel time. The planner also learns: targets a view
-   promised to improve but did not are down-weighted. The whole fleet stops when the
-   last 5 minutes reduced the quality deficit by less than 4 % of its starting value.
-7. **Fusion.** For each output voxel the point with the lowest predicted error is kept
-   (range noise, angular noise, incidence, registration uncertainty). The result is
-   written as a binary PLY in the hangar frame.
+   promised to improve but did not are down-weighted. The whole fleet stops once the
+   unexplored frontier is under 2 % of its peak and the last 90 s reduced the quality
+   deficit by less than 3 % of its starting value.
+7. **Fusion.** Each point gets a predicted error (range noise, angular noise, incidence,
+   registration uncertainty). A scan's points are averaged per output voxel, then all
+   scans that saw a voxel are combined by inverse-variance weighting, so overlap reduces
+   noise instead of being thrown away. A confidence filter then drops points predicted
+   worse than 4 mm wherever a better point lies within 30 mm (coverage is kept; in the
+   study this took RMS from 4.9 to 3.8 mm). The result is written as a binary PLY in
+   the hangar frame.
 
 ## Realism in the simulator
 
 - **Scanner model.** Datasheet field of view, angular step, range limits and scan times
-  per setting. Range and angular noise are taken from the datasheet and doubled for the
-  RTC360 (×1.5 for the BLK360). The model also adds incidence-dependent noise and
-  dropout, a per-scan range bias, and the 65 m range limit of the 3 mm setting.
+  per setting. Range and angular noise are taken from the datasheet and made 1.5x worse
+  for the BLK360 (Leica does not publish them separately). The model also adds
+  incidence-dependent noise and dropout, and a per-scan range bias.
 - **The hangar is not its CAD file.** A smooth as-built deviation of 15 mm RMS is added
   to the true hangar. The autonomy never sees it, so map ICP alone is biased.
 - **Installation and survey errors.** Bracket installation errors (2 cm, 0.5°) and target
   survey errors (0.5 mm) are fixed per building.
-- **Platform errors.** Spot odometry drifts 1 % plus 0.1°/m, with slip. The crane sensors
+- **Platform errors.** Wheel odometry drifts 1 % plus 0.1°/m, with slip. The crane sensors
   have 3–5 mm noise and the cradle sways about 2 mm.
-- **Robot limits.** Battery drain for scanning and walking, and the crane's real speeds.
+- **Robot limits.** Battery drain for scanning and driving, acceleration and braking at
+  the platform limit, the obstacle-lidar safety stop, and the crane's real speeds.
 - **Collisions** are checked on the true geometry for every motion. Robot–robot
   separation is audited after the run.
 
@@ -109,4 +136,5 @@ Simulated on GMR's official hangar STL (live site run 20261219-043356-ac38d9). O
 - **No ground-truth poses.** The autonomy receives scans, odometry and crane sensor
   readings only. True poses are used after the run to audit the registration error.
 - **No per-object tuning.** One configuration file is used for every object.
-- **Perception sensors.** 11 of the 20 allowed.
+- **Perception sensors.** 13 of the 20 allowed: 8 BLK360 laser scanners and 5 obstacle
+  lidars.

@@ -86,4 +86,5 @@ class TruthWorld:
         if self.obj_scene is None:
             return np.zeros(len(pts), bool)
         q = o3d.core.Tensor(np.asarray(pts, np.float32))
-        return self.obj_scene.compute_occupancy(q).numpy() > 0.5
+        # ray-parity test; a single ray grazing an edge can miscount, so take a 5-ray vote
+        return self.obj_scene.compute_occupancy(q, nsamples=5).numpy() > 0.5
