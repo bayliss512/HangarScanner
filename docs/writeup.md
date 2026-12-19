@@ -14,17 +14,17 @@ decides where each robot scans next. The best point per voxel goes into one stit
 
 | Measure | Result |
 |---|---|
-| Coverage within 100 mm | 99.7 % |
-| Coverage within 10 mm / 3 mm | 94.3 % / 16.6 % |
-| RMS point error | 3.5 mm (mobile RTC360 points: 1.4-1.8 mm) |
-| Time to full scan | 25.4 min (simulated) |
-| Scan pose error vs truth | 1.2 mm RMS, 2.7 mm max |
+| Coverage within 100 mm | 99.8 % |
+| Coverage within 10 mm / 3 mm | 96.5 % / 17.9 % |
+| RMS point error | 3.3 mm (median 0.96 mm) |
+| Time to full scan | 30.9 min simulated, 51 scans (15 min of compute on the web server) |
+| Scan pose error vs truth | 1.0 mm RMS, 1.9 mm max |
 | Collisions | 0 |
-| Points in PLY | 17.2 M (11.6 mm spacing, set from the object's size) |
+| Points in PLY | 18.4 M (11.6 mm spacing, set from the object's size) |
 
-A faster setting (no accuracy weighting) gave 99.4 % within 100 mm in 17.7 min, at 78.6 % within 10 mm and 4.0 mm RMS. A 3 m test part: 99.9 % within 100 mm, 76 % within 3 mm, 1.9 mm RMS in 4.9 min.
+On the stand-in hangar, a faster setting (no accuracy weighting) gave 99.4 % within 100 mm in 17.7 min, at 78.6 % within 10 mm and 4.0 mm RMS. A 3 m test part: 99.9 % within 100 mm, 76 % within 3 mm, 1.9 mm RMS in 4.9 min.
 
-Simulated on the procedural stand-in hangar; to be rerun on the official hangar STL.
+Simulated on GMR's official hangar STL (live site run 20261219-043356-ac38d9). On our procedural stand-in hangar the same object gave 99.7 % within 100 mm, 94.3 % within 10 mm and 3.5 mm RMS in 25.4 min.
 
 ## Hardware choices
 
