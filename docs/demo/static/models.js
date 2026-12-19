@@ -1,8 +1,5 @@
 // Product models for the viewer, built to the manufacturers' published dimensions.
-// Spot uses the official URDF meshes when they are present in /static/models/spot/
-// (see models/README.md); otherwise an articulated model with Spot's real link lengths.
 import * as THREE from "three";
-import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 
 const M = {
   yellow: new THREE.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.55, metalness: 0.1 }),
@@ -79,52 +76,43 @@ export function bracket(h) {
   return g;
 }
 
-// Boston Dynamics Spot: body 1100 x 500 mm; hip spacing 0.596 m x 0.22 m; upper leg 0.32 m;
-// lower leg 0.37 m (URDF link lengths). Legs are articulated (hip roll/pitch, knee).
-const SPOT_URDF_MESHES = ["body", "front_left_hip", "front_left_upper_leg", "front_left_lower_leg"];
-
-export function spotProcedural() {
+// AgileX Ranger Mini 3.0: chassis 720 x 500 x 345 mm (incl. wheels), four independently
+// steered hub-motor wheels (wheelbase 494 mm, track 364 mm). A 40 x 40 mm aluminium mast
+// carries the laser scanner; a SLAMTEC RPLIDAR S3 (55 mm puck) on the front deck is the
+// obstacle sensor.
+export function rangerMini(scannerZ = 1.2, sensor = "blk360") {
   const g = new THREE.Group();
-  const body = new THREE.Group(); body.position.z = 0.52; g.add(body);
-  const shell = rounded(0.86, 0.22, 0.17, 0.06, M.yellow); shell.rotation.z = 0; shell.position.z = -0.085;
-  body.add(shell);
-  const belly = rounded(0.80, 0.18, 0.05, 0.03, M.black); belly.position.z = -0.12; body.add(belly);
-  for (const sx of [-1, 1]) { // front/rear stereo camera pods
-    const cam = rounded(0.06, 0.16, 0.08, 0.02, M.black); cam.position.set(sx * 0.45, 0, -0.06); body.add(cam);
+  const body = rounded(0.62, 0.46, 0.17, 0.04, M.dark); body.position.z = 0.16; g.add(body);
+  const deck = rounded(0.60, 0.44, 0.015, 0.03, M.black); deck.position.z = 0.335; g.add(deck);
+  for (const sx of [-1, 1]) { // front and rear bumpers
+    const b = rounded(0.05, 0.48, 0.07, 0.02, M.black); b.position.set(sx * 0.335, 0, 0.17); g.add(b);
   }
-  const rail = rounded(0.5, 0.06, 0.02, 0.008, M.dark); rail.position.z = 0.09; body.add(rail);
-  const legs = [];
+  const wheels = [];
   for (const [fx, fy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-    const hip = new THREE.Group(); hip.position.set(fx * 0.298, fy * 0.11, -0.05); body.add(hip);
-    const hipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), M.black); hip.add(hipMesh);
-    const upper = new THREE.Group(); upper.position.y = fy * 0.06; hip.add(upper);
-    const ul = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.24, 6, 12), M.yellow);
-    ul.position.z = -0.16; upper.add(ul);
-    const knee = new THREE.Group(); knee.position.z = -0.32; upper.add(knee);
-    const ll = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.32, 6, 12), M.black);
-    ll.position.z = -0.185; knee.add(ll);
-    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), M.black); foot.position.z = -0.37; knee.add(foot);
-    legs.push({ hip, upper, knee, phase: (fx * fy > 0 ? 0 : Math.PI) });
+    const steer = new THREE.Group(); steer.position.set(fx * 0.247, fy * 0.182, 0.115); g.add(steer);
+    const w = new THREE.Group(); steer.add(w);
+    const tyre = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.085, 24), M.black); w.add(tyre);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.09, 16), M.grey); w.add(hub);
+    wheels.push({ steer, w });
   }
-  const scanner = rtc360(); scanner.position.z = 0.62; scanner.scale.setScalar(1.0); g.add(scanner);
-  g.userData = { legs, body, scanner, kind: "spot" };
+  const lidar = new THREE.Mesh(new THREE.CylinderGeometry(0.0275, 0.0275, 0.05, 20), M.black);
+  lidar.rotation.x = Math.PI / 2; lidar.position.set(0.24, 0, 0.375); g.add(lidar);
+  const top = scannerZ - (sensor === "blk360" ? 0.08 : 0.12);
+  const mast = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, top - 0.35), M.grey);
+  mast.position.set(-0.05, 0, (top + 0.35) / 2); g.add(mast);
+  const scanner = sensor === "blk360" ? blk360() : rtc360();
+  scanner.position.set(-0.05, 0, top); g.add(scanner);
+  g.userData = { wheels, scanner, kind: "ground" };
   return g;
 }
 
-// trot gait: hip pitch and knee driven by a phase that advances with distance walked
-export function animateSpot(g, walking, dist) {
-  const ph = dist / 0.55 * Math.PI;
-  for (const L of g.userData.legs) {
-    const a = walking ? Math.sin(ph + L.phase) : 0;
-    const lift = walking ? Math.max(0, Math.cos(ph + L.phase)) : 0;
-    L.upper.rotation.y = 0.75 + 0.35 * a;
-    L.knee.rotation.y = -1.45 - 0.35 * lift;
-  }
-  g.userData.body.position.z = 0.52 + (walking ? 0.01 * Math.sin(2 * ph) : 0);
+// wheels roll with distance driven
+export function animateRanger(g, dist) {
+  for (const W of g.userData.wheels) W.w.rotation.y = dist / 0.115;
 }
 
 // Hangar overhead crane: double-girder bridge spanning y, end trucks, trolley, hoist, cradle.
-export function crane(spanY = 70, runwayZ = 20.9) {
+export function crane(spanY = 70, runwayZ = 20.9, sensor = "rtc360") {
   const g = new THREE.Group();
   const bridge = new THREE.Group(); g.add(bridge);
   for (const dx of [-0.8, 0.8]) {
@@ -150,7 +138,7 @@ export function crane(spanY = 70, runwayZ = 20.9) {
   }
   const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 24), M.grey);
   plate.rotation.x = Math.PI / 2; plate.position.z = -0.75; cradle.add(plate);
-  const sc = rtc360(); sc.rotation.x = Math.PI; sc.position.z = -0.77; cradle.add(sc);
+  const sc = sensor === "blk360" ? blk360() : rtc360(); sc.rotation.x = Math.PI; sc.position.z = -0.77; cradle.add(sc);
   g.userData = { bridge, trolley, hook, rope, runwayZ, scanner: sc, kind: "crane" };
   return g;
 }
@@ -173,13 +161,4 @@ export function fixedScanner(z, deck, sensor = "rtc360") {
   s.position.set(0.6, 0, z - (sensor === "blk360" ? 0.08 : 0.12)); g.add(s);
   g.userData = { scanner: s, kind: "fixed" };
   return g;
-}
-
-export async function trySpotURDF() {
-  // official meshes are optional; the procedural model above is used when they are absent
-  try {
-    const r = await fetch("/static/models/spot/body.obj", { method: "HEAD" });
-    if (!r.ok) return null;
-    return new OBJLoader();
-  } catch { return null; }
 }

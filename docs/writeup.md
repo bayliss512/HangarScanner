@@ -16,13 +16,17 @@ combined, weighted by their predicted accuracy, into one stitched PLY.
 | Measure | Result |
 |---|---|
 | Hardware cost | $332,824 ($297,678-$408,105 range; see BOM) |
-| Time to full scan | 8.5 min simulated, 64 scans |
-| Coverage within 100 mm | 99.2 % |
-| Coverage within 10 mm / 3 mm | 71.7 % / 10.5 % |
-| RMS point error | 3.8 mm (median 1.85 mm) |
-| Scan pose error vs truth | 2.0 mm RMS, 6.4 mm max |
+| Time to full scan | 10.0 min simulated, 71 scans (23 min of compute on the web server) |
+| Coverage within 100 mm | 99.7 % |
+| Coverage within 10 mm / 3 mm | 76.3 % / 10.7 % |
+| RMS point error | 3.8 mm (median 1.89 mm) |
+| Scan pose error vs truth | 1.7 mm RMS, 5.5 mm max |
 | Collisions | 0 (robot-object, robot-hangar and robot-robot) |
-| Points in PLY | 15.7 M (10.9 mm spacing, set from the object's size) |
+| Points in PLY | 16.4 M (10.9 mm spacing, set from the object's size) |
+
+Live site run 20261219-103951-6722e7. Results vary a little between runs because the
+planner samples candidate positions at random: the design-study run of the same
+configuration took 8.5 min (99.2 % within 100 mm, 3.8 mm RMS).
 
 **How we got here.** Our first design (crane + 2 Spots with RTC360s + 8 catwalk BLK360s)
 reached 99.8 % within 100 mm and 3.3 mm RMS, but took 30.9 min and cost $774k. The
@@ -35,7 +39,7 @@ compared fleets; times are simulated scan time:
 | 3 Ranger Minis + 6 fixed, no crane | $305k | 10.3 min | 93.2 % | 5.4 mm |
 | Crane + 3 Ranger Minis + 4 fixed | $295k | 15.1 min | 99.7 % | 5.1 mm |
 | Crane + 4 Ranger Minis + 4 fixed | $339k | 10.3 min | 98.8 % | 3.8 mm |
-| **Crane + 5 Ranger Minis + 2 fixed (chosen)** | **$333k** | **8.5 min** | **99.2 %** | **3.8 mm** |
+| **Crane + 5 Ranger Minis + 2 fixed (chosen)** | **$333k** | **8.5-10.0 min** | **99.2-99.7 %** | **3.8 mm** |
 
 Without the crane, the tops of the fuselage and wings are only seen at grazing angles,
 and coverage falls. Robots buy more speed than catwalk scanners do: two fixed scanners
