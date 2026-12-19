@@ -11,7 +11,10 @@ For each candidate station the planner ray-casts to a sample of targets against 
 hangar map plus a cube mesh of the object voxels sensed so far. A target counts if it is
 in range, inside the scanner's elevation limits and not occluded. The gain of a surface
 target is how much the predicted spacing reduces its deficit; a frontier target is worth a
-fixed fraction of a surface voxel. Candidates are ranked by gain per second of
+fixed fraction of a surface voxel. A target that a view promised to improve (or, for
+unknown space, to resolve) but did not is worth half as much after each such failure, so
+the fleet stops returning to surface it can only see edge-on or space it can never see.
+Candidates are ranked by gain per second of
 (travel + scan) time. Targets that another robot's pending scan will cover are reserved.
 """
 from __future__ import annotations
@@ -45,6 +48,7 @@ class ViewPlanner:
         self.max_targets = max_targets
         self.fails: dict[int, int] = {}
         self.promised: dict[str, tuple] = {}
+        self.promised_unknown: dict[str, np.ndarray] = {}
         self.rng = np.random.default_rng(seed)
         self.roi_lo = self.roi_hi = None
         self.reserved: dict[str, np.ndarray] = {}
@@ -121,7 +125,7 @@ class ViewPlanner:
         nrm = self.s_nrm[si]
         d0 = self.deficit(self.s_best[si])
         fw_s = np.concatenate([0.5 ** np.array([self.fails.get(int(i), 0) for i in self.s_idx[si]], float),
-                               np.ones(len(fi))])
+                               0.5 ** np.array([self.fails.get(int(i), 0) for i in self.f_idx[fi]], float)])
         for c_i, c in enumerate(cands):
             v = P - c
             d = np.linalg.norm(v, axis=1)
@@ -153,7 +157,9 @@ class ViewPlanner:
                 cov_ids.append(self.s_idx[si[vs[gain_s > 0.3 * d0[vs]]]])
             vf = vis[~kind_s[vis]]
             if vf.size:
-                g += wf * self.fw * vf.size
+                # unknown space an earlier view should have resolved but did not (inside the
+                # object, or only seen edge-on) is worth less each time
+                g += wf * self.fw * fw_s[vf].sum()
                 cov_ids.append(self.f_idx[fi[vf - len(si)]])
             out[c_i] = g
             covered.append(np.concatenate(cov_ids) if cov_ids else np.zeros(0, np.int64))
@@ -169,11 +175,18 @@ class ViewPlanner:
 
     def reserve(self, agent_id: str, ids: np.ndarray):
         self.reserved[agent_id] = ids
-        self.promised[agent_id] = self._deficit_of(np.unique(ids))
+        u = np.unique(ids)
+        self.promised[agent_id] = self._deficit_of(u)
+        self.promised_unknown[agent_id] = u[np.isin(u, self.f_idx)]
 
     def release(self, agent_id: str):
         """Called after the agent's scan is merged: learn which promises were not kept."""
         self.reserved.pop(agent_id, None)
+        unk = self.promised_unknown.pop(agent_id, np.zeros(0, np.int64))
+        if len(unk):
+            still = unk[self.occ.grid.reshape(-1)[unk] == UNKNOWN]
+            for i in still.tolist():
+                self.fails[i] = self.fails.get(i, 0) + 1
         ids, before = self.promised.pop(agent_id, (np.zeros(0, np.int64), np.zeros(0)))
         if len(ids):
             ids2, after = self._deficit_of(ids)

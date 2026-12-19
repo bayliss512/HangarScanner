@@ -17,16 +17,17 @@ combined, weighted by their predicted accuracy, into one stitched PLY.
 |---|---|
 | Hardware cost | $332,824 ($297,678-$408,105 range; see BOM) |
 | Time to full scan | 10.0 min simulated, 71 scans (23 min of compute on the web server) |
-| Coverage within 100 mm | 99.7 % |
-| Coverage within 10 mm / 3 mm | 76.3 % / 10.7 % |
-| RMS point error | 3.8 mm (median 1.89 mm) |
+| Coverage within 100 mm | 99.3 % |
+| Coverage within 10 mm / 3 mm | 75.4 % / 10.9 % |
+| RMS point error | 3.9 mm (median 1.83 mm) |
 | Scan pose error vs truth | 1.7 mm RMS, 5.5 mm max |
 | Collisions | 0 (robot-object, robot-hangar and robot-robot) |
-| Points in PLY | 16.4 M (10.9 mm spacing, set from the object's size) |
+| Points in PLY | 16.3 M (10.9 mm spacing, set from the object's size) |
 
-Live site run 20261219-103951-6722e7. Results vary a little between runs because the
+Live site run 20261219-210805-12cbcd. Results vary a little between runs because the
 planner samples candidate positions at random: the design-study run of the same
-configuration took 8.5 min (99.2 % within 100 mm, 3.8 mm RMS).
+configuration took 8.5 min (99.2 % within 100 mm, 3.8 mm RMS), and the run before the
+last planner change 10.0 min (99.7 %, 3.8 mm).
 
 **How we got here.** Our first design (crane + 2 Spots with RTC360s + 8 catwalk BLK360s)
 reached 99.8 % within 100 mm and 3.3 mm RMS, but took 30.9 min and cost $774k. The
@@ -39,13 +40,49 @@ compared fleets; times are simulated scan time:
 | 3 Ranger Minis + 6 fixed, no crane | $305k | 10.3 min | 93.2 % | 5.4 mm |
 | Crane + 3 Ranger Minis + 4 fixed | $295k | 15.1 min | 99.7 % | 5.1 mm |
 | Crane + 4 Ranger Minis + 4 fixed | $339k | 10.3 min | 98.8 % | 3.8 mm |
-| **Crane + 5 Ranger Minis + 2 fixed (chosen)** | **$333k** | **8.5-10.0 min** | **99.2-99.7 %** | **3.8 mm** |
+| **Crane + 5 Ranger Minis + 2 fixed (chosen)** | **$333k** | **8.5-10.0 min** | **99.2-99.7 %** | **3.8-3.9 mm** |
 
 Without the crane, the tops of the fuselage and wings are only seen at grazing angles,
 and coverage falls. Robots buy more speed than catwalk scanners do: two fixed scanners
 are enough to find the object, and the money for the other six pays for more robots.
 RMS is limited by the BLK360's angular noise on surfaces seen at a steep angle. An
 RTC360 on every robot would bring it down but would add about $350k.
+
+## Other objects
+
+The planner has no knowledge of the 787: it finds whatever is in the hangar and plans every
+view from what has been scanned so far. To check that, the same system (same settings,
+same seed) was run on other objects. The two generic aircraft come from
+`tools/make_test_objects.py`, which builds them from primitives at typical sizes and places
+them off-centre and rotated; their STLs are open outer skins rather than closed solids.
+
+| Object | Time | Within 100 mm | Within 10 mm | RMS | Collisions |
+|---|---|---|---|---|---|
+| Boeing 787, official placement | 10.0 min | 99.3 % | 75.4 % | 3.9 mm | 0 |
+| Boeing 787, turned 180° and moved 3.6 m | 11.7 min | 99.6 % | 75.3 % | 4.0 mm | 0 |
+| Medium helicopter, 16 m, turned -40° | 13.6 min | 99.0 % | 95.6 % | 2.3 mm | 0 |
+| Large business jet, 26 m, turned 25° | 14.5 min | 85.9 % | 80.9 % | 2.5 mm | 0 |
+
+What these runs found, and what changed:
+
+- **The planner kept chasing what it could not see.** On the business jet one robot spent
+  13 minutes rescanning the wing undersides from outside, each scan adding nothing. Views
+  now learn from failure for unknown space as well as for seen surface: a target a view was
+  expected to resolve, but did not, counts for half as much each time. Business jet:
+  20.0 to 14.5 min with the same coverage. The 787 was unaffected (10.0 min both ways).
+- **False collisions on open meshes.** The simulator's collision check used a ray-parity
+  inside test, which miscounts on an STL that is not a closed solid and reported robots
+  0.5 to 1.4 m clear of the jet as colliding. It now checks whether the body's points
+  passed through the object surface since the last check, which works on any triangle
+  mesh and still catches thin parts stepped over between checks.
+- **Low-slung aircraft.** The business jet's wing and belly undersides sit 1.2 to 1.5 m
+  above the floor: at the robots' 1.2 m scanner height they are only seen edge-on, and the
+  1.3 m tall robots cannot drive under them. That is most of its missing 14 %. The 787's
+  undersides are high enough for this not to arise. A lifting mast, so a robot can lower
+  its scanner and drive under, would address it.
+- **Small objects end on the crane.** On both small aircraft the robots are done in 4 to
+  8 minutes; the crane then spends several more improving sample spacing on the top
+  surfaces, because the output spacing target is finer for a smaller object.
 
 ## Hardware choices
 
@@ -55,7 +92,7 @@ RTC360 on every robot would bring it down but would add about $350k.
   (texture-dependent) cannot reach that.
 - **BLK360 everywhere (value).** At $25.8k it is a quarter of an RTC360's price and scans a
   12 mm full dome in 30 s. Eight scanners on eight platforms see far more of the object at
-  once than a few premium ones would. The quality loss is in RMS (3.8 mm, against 3.3 mm
+  once than a few premium ones would. The quality loss is in RMS (3.9 mm, against 3.3 mm
   for the RTC360 design), not coverage.
 - **Wheels rather than legs.** A hangar floor is flat concrete. The Ranger Mini 3.0
   ($10.9k-$17.5k) drives at up to 2 m/s with four-wheel independent steering, so it

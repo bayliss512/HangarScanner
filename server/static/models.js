@@ -273,7 +273,7 @@ export function animateRanger(g, s) {
       W.target = a; W.speed = sp;
     } else W.speed = 0;
     const da = W.target - W.angle;
-    W.angle += Math.sign(da) * Math.min(Math.abs(da), 7 * s.dt);
+    W.angle += Math.sign(da) * Math.min(Math.abs(da), 7 * s.dt + 4 * Math.abs(s.simDt));   // keeps up when fast-forwarding
     W.steer.rotation.z = W.angle;
     W.spin.rotation.y += THREE.MathUtils.clamp(W.speed * s.simDt / WHEEL_R, -0.6, 0.6);
   }

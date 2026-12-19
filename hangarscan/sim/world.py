@@ -82,6 +82,22 @@ class TruthWorld:
         q = o3d.core.Tensor(np.asarray(pts, np.float32))
         return self.hangar_scene.compute_distance(q).numpy()
 
+    def sweep_hits_object(self, p0: np.ndarray, p1: np.ndarray) -> bool:
+        """True if any point's straight move p0[i] -> p1[i] passes through the object surface.
+
+        Works on any triangle soup (no watertightness needed), unlike a parity inside test:
+        a body cannot get inside the object without one of its points crossing the surface."""
+        if self.obj_scene is None:
+            return False
+        d = np.asarray(p1, np.float64) - np.asarray(p0, np.float64)
+        L = np.linalg.norm(d, axis=1)
+        m = L > 1e-6
+        if not m.any():
+            return False
+        rays = np.concatenate([p0[m], d[m] / L[m, None]], 1).astype(np.float32)
+        t = self.obj_scene.cast_rays(o3d.core.Tensor(rays))["t_hit"].numpy()
+        return bool((t <= L[m]).any())
+
     def inside_object(self, pts: np.ndarray) -> np.ndarray:
         if self.obj_scene is None:
             return np.zeros(len(pts), bool)

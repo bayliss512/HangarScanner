@@ -248,3 +248,44 @@ def test_commissioning_file_matches_the_installed_fixed_scanners(cfg):
     for u in cfg.system["fixed_scanners"]["units"]:
         dt, _ = pose_error(np.array(com[u["id"]]["T"]), sim.agents[u["id"]].T_true)
         assert dt < 0.005, (u["id"], dt)
+
+
+def test_replay_shows_turns_on_the_spot_and_straight_drives(cfg):
+    """A ground robot turns on the spot, then drives straight: the replay must have keyframes
+    at each corner and either side of each turn, or the viewer cuts corners diagonally."""
+    import math
+    from hangarscan.config import hangar_stl_path
+    from hangarscan.sim.world import TruthWorld
+    from hangarscan.sim.simulator import Simulator
+    sim = Simulator(TruthWorld(hangar_stl_path(), None, 0.0, 12.0, seed=1), cfg, seed=1)
+    aid = next(i for i in sim.agent_ids() if sim.agent_kind(i) == "ground")
+    x, y, _ = sim.odometry(aid)
+    path = np.array([[x, y], [x + 3.3, y], [x + 3.3, y + 2.7]])
+    sim.agents[aid].keyframes.clear()
+    sim.drive(aid, 0.0, path, final_yaw=math.pi)
+    k = sim.agents[aid].keyframes
+    # every pair of keyframes is either a pure turn (no motion) or a straight move along the yaw
+    for a, b in zip(k, k[1:]):
+        d = math.hypot(b["x"] - a["x"], b["y"] - a["y"])
+        dyaw = abs((b["yaw"] - a["yaw"] + math.pi) % (2 * math.pi) - math.pi)
+        if d > 0.05:
+            assert dyaw < math.radians(3), (a, b)
+            head = math.atan2(b["y"] - a["y"], b["x"] - a["x"])
+            assert abs((head - b["yaw"] + math.pi) % (2 * math.pi) - math.pi) < math.radians(3)
+    corner = [q for q in k if abs(q["x"] - (x + 3.3)) < 0.1 and abs(q["y"] - y) < 0.1]
+    assert len({round(q["yaw"], 2) for q in corner}) >= 2      # it turned at the corner
+
+
+def test_collision_check_works_on_open_meshes(tmp_path):
+    """An STL that is not a closed solid (an outer skin, like many CAD exports) must not
+    produce false collisions, and passing through a thin surface must still be caught."""
+    import trimesh
+    from hangarscan.config import hangar_stl_path
+    from hangarscan.sim.world import TruthWorld
+    sheet = trimesh.Trimesh([[0, -1, 1.0], [2, -1, 1.0], [2, 1, 1.0], [0, 1, 1.0]], [[0, 1, 2], [0, 2, 3]])
+    f = tmp_path / "sheet.stl"
+    sheet.export(f)
+    w = TruthWorld(hangar_stl_path(), f, 0.0, 12.0, seed=1)
+    below, above = np.array([[1.0, 0.0, 0.8]]), np.array([[1.0, 0.0, 1.2]])
+    assert not w.sweep_hits_object(below, below + [0.3, 0, 0])   # moving under it: clear
+    assert w.sweep_hits_object(below, above)                      # passing through it: hit

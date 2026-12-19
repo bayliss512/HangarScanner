@@ -27,6 +27,7 @@ class Agent:
     sensor: str
     T_true: np.ndarray            # true scanner pose
     keyframes: list = field(default_factory=list)
+    audit_pts: np.ndarray | None = None       # body points at the last collision audit
     battery: float = 1.0          # state of charge 0..1 (mobile platforms)
     odo_pose: np.ndarray | None = None  # ground robot: estimated (x, y, yaw)
     true_xy_yaw: np.ndarray | None = None
@@ -111,6 +112,19 @@ class Simulator:
             k["battery"] = round(a.battery, 4)
         k.update(extra)
         a.keyframes.append(k)
+
+    def _turn_in_place(self, a: Agent, x: float, y: float, yaw: float, dyaw: float, t: float, wr: float):
+        """Keyframes either side of a turn on the spot, so a replay turns, then drives.
+
+        Built from the pose directly (no random draws), so recording them does not change
+        the run."""
+        if abs(dyaw) < 0.5 * DEG:
+            return
+        z = float(a.T_true[2, 3])
+        for tt, yy in ((t, yaw), (t + abs(dyaw) / wr, yaw + dyaw)):
+            a.keyframes.append({"t": round(float(tt), 3), "x": float(x), "y": float(y), "z": z,
+                                "yaw": float((yy + np.pi) % (2 * np.pi) - np.pi), "state": "driving",
+                                "battery": round(a.battery, 4)})
 
     # ------------------------------------------------------------------ public API
     # The autonomy may call only the methods in this section (tests/test_isolation.py).
@@ -199,6 +213,7 @@ class Simulator:
             if wp is None:
                 tgt_yaw = final_yaw
                 dyaw = (tgt_yaw - yaw + np.pi) % (2 * np.pi) - np.pi
+                self._turn_in_place(a, x, y, yaw, dyaw, t, wr)
                 t += abs(dyaw) / wr
                 yaw += dyaw + self.rng.normal(0, 0.3 * DEG)
                 oyaw += dyaw
@@ -209,6 +224,7 @@ class Simulator:
                 continue
             head = math.atan2(dy, dx)
             dyaw = (head - oyaw + np.pi) % (2 * np.pi) - np.pi
+            self._turn_in_place(a, x, y, yaw, dyaw, t, wr)
             t += abs(dyaw) / wr
             yaw += dyaw
             oyaw = head
@@ -228,7 +244,7 @@ class Simulator:
                 a.true_xy_yaw = np.array([x, y, yaw])
                 a.T_true = self._ground_T(a)
                 self._drain(a, step / v, active=True)
-                if i % 4 == 3:
+                if i % 4 == 3 or i == n - 1:      # every metre and at each waypoint
                     self._key(a, t, "driving")
                 self._audit_ground(a, t)
             if status == "blocked":
@@ -268,7 +284,7 @@ class Simulator:
     def _audit_ground(self, a: Agent, t: float):
         p = self._body_pts(*a.true_xy_yaw)
         do = self.world.object_distance(p)
-        if do.min() < 0.005 or self.world.inside_object(p).any():
+        if do.min() < 0.005 or self._swept_through(a, p):
             self._collide(a, t, "object", float(do.min()))
         dh = self.world.hangar_distance(p)
         if dh.min() < 0.005:
@@ -331,10 +347,16 @@ class Simulator:
     def _audit_crane(self, a: Agent, t: float):
         p = self._crane_pts(a)
         do = self.world.object_distance(p)
-        if do.min() < 0.005 or self.world.inside_object(p).any():
+        if do.min() < 0.005 or self._swept_through(a, p):
             self._collide(a, t, "object", float(do.min()))
 
     # ---------------------------------------------------------------- audits
+    def _swept_through(self, a: Agent, p: np.ndarray) -> bool:
+        """Did the body pass through the object surface since the last audit? Catches thin
+        parts stepped over between audits, and works on non-watertight STLs."""
+        prev, a.audit_pts = a.audit_pts, p
+        return prev is not None and prev.shape == p.shape and self.world.sweep_hits_object(prev, p)
+
     def _collide(self, a: Agent, t: float, what: str, dist: float):
         ev = {"t": round(t, 2), "type": "collision", "agent": a.id, "with": what,
               "x": float(a.T_true[0, 3]), "y": float(a.T_true[1, 3]), "z": float(a.T_true[2, 3]),
